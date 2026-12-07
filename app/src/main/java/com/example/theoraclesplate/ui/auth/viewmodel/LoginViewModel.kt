@@ -41,7 +41,7 @@ class LoginViewModel @Inject constructor(
                     _state.value = state.value.copy(isLoading = true)
                     try {
                         val authResult = authUseCases.loginUser(state.value.email, state.value.password)
-                        val userId = authResult.user?.uid
+                        val userId = authResult.toString()
                         if (userId != null) {
                             val role = authUseCases.getUserRole(userId) ?: "buyer"
                             _eventFlow.emit(UiEvent.LoginSuccess(role))
@@ -60,7 +60,7 @@ class LoginViewModel @Inject constructor(
                     _state.value = state.value.copy(isLoading = true)
                     try {
                         authUseCases.loginWithGoogle(event.idToken)
-                        val userId = authUseCases.getCurrentUser()?.uid
+                        val userId = authUseCases.getCurrentUser()
                         if (userId != null) {
                             val role = authUseCases.getUserRole(userId) ?: "buyer"
                             _eventFlow.emit(UiEvent.LoginSuccess(role))

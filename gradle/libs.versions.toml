@@ -1,5 +1,7 @@
 
 [versions]
+retrofit = "2.11.0"
+okhttp = "4.12.0"
 agp = "9.0.1"
 kotlin = "2.2.21" # Updated Kotlin version
 compose-compiler = "1.6.0"
@@ -28,6 +30,8 @@ materialIconsExtended = "1.6.7"
 viewbinding = "9.0.1"
 
 [libraries]
+retrofit = { group = "com.squareup.retrofit2", name = "retrofit", version.ref = "retrofit" }
+retrofit-gson = { group = "com.squareup.retrofit2", name = "converter-gson", version.ref = "retrofit" }
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 androidx-junit = { group = "androidx.test.ext", name = "junit", version.ref = "junitVersion" }

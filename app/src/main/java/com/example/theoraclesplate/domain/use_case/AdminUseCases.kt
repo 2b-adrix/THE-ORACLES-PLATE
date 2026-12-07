@@ -11,6 +11,6 @@ data class AdminUseCases(
     val getDeliveryUsers: GetDeliveryUsersUseCase,
     val getAnalyticsData: GetAnalyticsDataUseCase,
     val getAllMenuItems: GetAllMenuItemsUseCase,
-    val deleteMenuItem: DeleteMenuItemUseCase,
+    val deleteMenuItem: com.example.theoraclesplate.domain.use_case.admin.DeleteMenuItemUseCase,
     val updateUserRole: UpdateUserRoleUseCase
 )

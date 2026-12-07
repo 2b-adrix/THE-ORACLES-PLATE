@@ -1,240 +1,219 @@
 package com.example.theoraclesplate.di
 
-import android.content.Context
-import com.example.theoraclesplate.data.repository.*
-import com.example.theoraclesplate.data.repository.seller.ReviewRepositoryImpl
-import com.example.theoraclesplate.data.repository.seller.SellerOrdersRepositoryImpl
-import com.example.theoraclesplate.domain.repository.*
+import com.example.theoraclesplate.data.local.TokenManager
+import com.example.theoraclesplate.data.remote.AuthInterceptor
+import com.example.theoraclesplate.data.remote.OracleApiService
+import com.example.theoraclesplate.data.repository.AdminRepositoryImpl
+import com.example.theoraclesplate.data.repository.AuthRepositoryImpl
+import com.example.theoraclesplate.data.repository.CartRepositoryImpl
+import com.example.theoraclesplate.data.repository.DeliveryRepositoryImpl
+import com.example.theoraclesplate.data.repository.DetailsRepositoryImpl
+import com.example.theoraclesplate.data.repository.GeocodingRepositoryImpl
+import com.example.theoraclesplate.data.repository.HistoryRepositoryImpl
+import com.example.theoraclesplate.data.repository.HomeRepositoryImpl
+import com.example.theoraclesplate.data.repository.MenuRepositoryImpl
+import com.example.theoraclesplate.data.repository.OrderRepositoryImpl
+import com.example.theoraclesplate.data.repository.ReviewRepositoryImpl
+import com.example.theoraclesplate.data.repository.SearchRepositoryImpl
+import com.example.theoraclesplate.data.repository.UserRepositoryImpl
+import com.example.theoraclesplate.domain.repository.AdminRepository
+import com.example.theoraclesplate.domain.repository.AuthRepository
+import com.example.theoraclesplate.domain.repository.CartRepository
+import com.example.theoraclesplate.domain.repository.DeliveryRepository
+import com.example.theoraclesplate.domain.repository.DetailsRepository
+import com.example.theoraclesplate.domain.repository.GeocodingRepository
+import com.example.theoraclesplate.domain.repository.HistoryRepository
+import com.example.theoraclesplate.domain.repository.HomeRepository
+import com.example.theoraclesplate.domain.repository.MenuRepository
+import com.example.theoraclesplate.domain.repository.OrderRepository
+import com.example.theoraclesplate.domain.repository.SearchRepository
+import com.example.theoraclesplate.domain.repository.UserRepository
 import com.example.theoraclesplate.domain.repository.seller.ReviewRepository
-import com.example.theoraclesplate.domain.repository.seller.SellerOrdersRepository
 import com.example.theoraclesplate.domain.use_case.*
-import com.example.theoraclesplate.service.CloudinaryImageUploader
-import com.example.theoraclesplate.service.ImageUploader
-import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.database.FirebaseDatabase
-import com.google.firebase.firestore.FirebaseFirestore
+import com.example.theoraclesplate.domain.use_case.admin.DeleteMenuItemUseCase as AdminDeleteMenuItemUseCase
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
-import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
+import okhttp3.OkHttpClient
+import retrofit2.Retrofit
+import retrofit2.converter.gson.GsonConverterFactory
+import java.util.concurrent.TimeUnit
 import javax.inject.Singleton
 
 @Module
 @InstallIn(SingletonComponent::class)
 object AppModule {
 
-    @Provides
-    @Singleton
-    fun provideFirebaseAuth(): FirebaseAuth = FirebaseAuth.getInstance()
+    // 10.0.2.2 is the special alias to localhost from Android Emulator
+    private const val BASE_URL = "http://10.0.2.2:8080/"
 
     @Provides
     @Singleton
-    fun provideFirebaseFirestore(): FirebaseFirestore = FirebaseFirestore.getInstance()
-
-    @Provides
-    @Singleton
-    fun provideFirebaseDatabase(): FirebaseDatabase = FirebaseDatabase.getInstance()
-
-    @Provides
-    @Singleton
-    fun provideAuthRepository(auth: FirebaseAuth, database: FirebaseDatabase): AuthRepository {
-        return AuthRepositoryImpl(auth, database)
+    fun provideOkHttpClient(
+        authInterceptor: AuthInterceptor
+    ): OkHttpClient {
+        return OkHttpClient.Builder()
+            .addInterceptor(authInterceptor)
+            .connectTimeout(30, TimeUnit.SECONDS)
+            .readTimeout(30, TimeUnit.SECONDS)
+            .writeTimeout(30, TimeUnit.SECONDS)
+            .build()
     }
 
     @Provides
     @Singleton
-    fun provideMenuRepository(database: FirebaseDatabase): MenuRepository {
-        return MenuRepositoryImpl(database)
+    fun provideRetrofit(okHttpClient: OkHttpClient): Retrofit {
+        return Retrofit.Builder()
+            .baseUrl(BASE_URL)
+            .client(okHttpClient)
+            .addConverterFactory(GsonConverterFactory.create())
+            .build()
     }
 
     @Provides
     @Singleton
-    fun provideOrderRepository(database: FirebaseDatabase): OrderRepository {
-        return OrderRepositoryImpl(database)
+    fun provideOracleApiService(retrofit: Retrofit): OracleApiService {
+        // Connected directly to live Spring Boot REST API
+        return retrofit.create(OracleApiService::class.java)
     }
 
-    @Provides
-    @Singleton
-    fun provideUserRepository(firestore: FirebaseFirestore): UserRepository {
-        return UserRepositoryImpl(firestore)
-    }
+    // ─── Repository Bindings ─────────────────────────────────────────────────
 
-    @Provides
-    @Singleton
-    fun provideSellerOrdersRepository(database: FirebaseDatabase): SellerOrdersRepository {
-        return SellerOrdersRepositoryImpl(database)
-    }
+    @Provides @Singleton
+    fun provideAuthRepository(impl: AuthRepositoryImpl): AuthRepository = impl
 
-    @Provides
-    @Singleton
-    fun provideReviewRepository(auth: FirebaseAuth, database: FirebaseDatabase): ReviewRepository {
-        return ReviewRepositoryImpl(auth, database)
-    }
+    @Provides @Singleton
+    fun provideCartRepository(impl: CartRepositoryImpl): CartRepository = impl
 
-    @Provides
-    @Singleton
-    fun provideAdminRepository(database: FirebaseDatabase, firestore: FirebaseFirestore): AdminRepository {
-        return AdminRepositoryImpl(database, firestore)
-    }
+    @Provides @Singleton
+    fun provideMenuRepository(impl: MenuRepositoryImpl): MenuRepository = impl
 
-    @Provides
-    @Singleton
-    fun provideCartRepository(database: FirebaseDatabase): CartRepository {
-        return CartRepositoryImpl(database)
-    }
+    @Provides @Singleton
+    fun provideOrderRepository(impl: OrderRepositoryImpl): OrderRepository = impl
 
-    @Provides
-    @Singleton
-    fun provideCheckoutRepository(database: FirebaseDatabase): CheckoutRepository {
-        return CheckoutRepositoryImpl(database)
-    }
+    @Provides @Singleton
+    fun provideHomeRepository(impl: HomeRepositoryImpl): HomeRepository = impl
 
-    @Provides
-    @Singleton
-    fun provideDeliveryRepository(database: FirebaseDatabase): DeliveryRepository {
-        return DeliveryRepositoryImpl(database)
-    }
+    @Provides @Singleton
+    fun provideSearchRepository(impl: SearchRepositoryImpl): SearchRepository = impl
 
-    @Provides
-    @Singleton
-    fun provideGeocodingRepository(@ApplicationContext context: Context): GeocodingRepository {
-        return GeocodingRepositoryImpl(context)
-    }
+    @Provides @Singleton
+    fun provideDetailsRepository(impl: DetailsRepositoryImpl): DetailsRepository = impl
 
-    @Provides
-    @Singleton
-    fun provideHistoryRepository(database: FirebaseDatabase): HistoryRepository {
-        return HistoryRepositoryImpl(database)
-    }
+    @Provides @Singleton
+    fun provideHistoryRepository(impl: HistoryRepositoryImpl): HistoryRepository = impl
 
-    @Provides
-    @Singleton
-    fun provideHomeRepository(menuRepository: MenuRepository, database: FirebaseDatabase): HomeRepository {
-        return HomeRepositoryImpl(menuRepository, database)
-    }
+    @Provides @Singleton
+    fun provideAdminRepository(impl: AdminRepositoryImpl): AdminRepository = impl
 
-    @Provides
-    @Singleton
-    fun provideSearchRepository(database: FirebaseDatabase): SearchRepository {
-        return SearchRepositoryImpl(database)
-    }
+    @Provides @Singleton
+    fun provideDeliveryRepository(impl: DeliveryRepositoryImpl): DeliveryRepository = impl
 
-    @Provides
-    @Singleton
-    fun provideImageUploader(@ApplicationContext context: Context): ImageUploader {
-        return CloudinaryImageUploader(context)
-    }
+    @Provides @Singleton
+    fun provideUserRepository(impl: UserRepositoryImpl): UserRepository = impl
 
-    @Provides
-    @Singleton
-    fun provideAuthUseCases(authRepository: AuthRepository): AuthUseCases {
-        return AuthUseCases(
-            loginUser = LoginUserUseCase(authRepository),
-            signupUser = SignupUserUseCase(authRepository),
-            logoutUser = LogoutUserUseCase(authRepository),
-            getCurrentUser = GetCurrentUserUseCase(authRepository),
-            loginWithGoogle = LoginWithGoogleUseCase(authRepository),
-            createUser = CreateUserUseCase(authRepository),
-            getUserRole = GetUserRoleUseCase(authRepository)
-        )
-    }
+    @Provides @Singleton
+    fun provideReviewRepository(impl: ReviewRepositoryImpl): ReviewRepository = impl
 
-    @Provides
-    @Singleton
-    fun provideAdminUseCases(adminRepository: AdminRepository, menuRepository: MenuRepository): AdminUseCases {
-        return AdminUseCases(
-            getPendingSellers = GetPendingSellersUseCase(adminRepository),
-            approveSeller = ApproveSellerUseCase(adminRepository),
-            declineSeller = DeclineSellerUseCase(adminRepository),
-            getAllUsers = GetAllUsersUseCase(adminRepository),
-            deleteUser = DeleteUserUseCase(adminRepository),
-            getAllOrders = GetAllOrdersUseCase(adminRepository),
-            deleteOrder = DeleteOrderUseCase(adminRepository),
-            getDeliveryUsers = GetDeliveryUsersUseCase(adminRepository),
-            getAnalyticsData = GetAnalyticsDataUseCase(adminRepository),
-            getAllMenuItems = GetAllMenuItemsUseCase(adminRepository),
-            deleteMenuItem = DeleteMenuItemUseCase(menuRepository),
-            updateUserRole = UpdateUserRoleUseCase(adminRepository)
-        )
-    }
+    @Provides @Singleton
+    fun provideGeocodingRepository(impl: GeocodingRepositoryImpl): GeocodingRepository = impl
 
-    @Provides
-    @Singleton
-    fun provideCartUseCases(cartRepository: CartRepository): CartUseCases {
-        return CartUseCases(
-            getCartItems = GetCartItemsUseCase(cartRepository),
-            addToCart = AddToCartUseCase(cartRepository),
-            removeFromCart = RemoveFromCartUseCase(cartRepository),
-            updateQuantity = UpdateQuantityUseCase(cartRepository),
-            getCartItem = GetCartItemUseCase(cartRepository),
-            clearCart = ClearCartUseCase(cartRepository)
-        )
-    }
+    // ─── Use Case Bundles ─────────────────────────────────────────────────────
 
-    @Provides
-    @Singleton
-    fun provideCheckoutUseCases(orderRepository: OrderRepository): CheckoutUseCases {
-        return CheckoutUseCases(
-            placeOrder = PlaceOrderUseCase(orderRepository)
-        )
-    }
+    @Provides @Singleton
+    fun provideAuthUseCases(repo: AuthRepository): AuthUseCases = AuthUseCases(
+        loginUser = LoginUserUseCase(repo),
+        signupUser = SignupUserUseCase(repo),
+        logoutUser = LogoutUserUseCase(repo),
+        getCurrentUser = GetCurrentUserUseCase(repo),
+        loginWithGoogle = LoginWithGoogleUseCase(repo),
+        createUser = CreateUserUseCase(repo),
+        getUserRole = GetUserRoleUseCase(repo)
+    )
 
-    @Provides
-    @Singleton
-    fun provideDeliveryUseCases(
-        deliveryRepository: DeliveryRepository,
-        orderRepository: OrderRepository,
-        geocodingRepository: GeocodingRepository
-    ): DeliveryUseCases {
-        return DeliveryUseCases(
-            getReadyForPickupOrders = GetReadyForPickupOrdersUseCase(deliveryRepository),
-            getOutForDeliveryOrders = GetOutForDeliveryOrdersUseCase(deliveryRepository),
-            getDeliveredOrders = GetDeliveredOrdersUseCase(deliveryRepository),
-            updateOrderStatus = UpdateOrderStatusUseCase(orderRepository),
-            getCoordinatesFromAddress = GetCoordinatesFromAddressUseCase(geocodingRepository),
-            acceptOrder = AcceptOrderUseCase(deliveryRepository)
-        )
-    }
+    @Provides @Singleton
+    fun provideCartUseCases(repo: CartRepository): CartUseCases = CartUseCases(
+        getCartItems = GetCartItemsUseCase(repo),
+        addToCart = AddToCartUseCase(repo),
+        removeFromCart = RemoveFromCartUseCase(repo),
+        updateQuantity = UpdateQuantityUseCase(repo),
+        getCartItem = GetCartItemUseCase(repo),
+        clearCart = ClearCartUseCase(repo)
+    )
 
-    @Provides
-    @Singleton
+    @Provides @Singleton
+    fun provideMenuUseCases(repo: MenuRepository): MenuUseCases = MenuUseCases(
+        getMenuItems = GetMenuItemsUseCase(repo),
+        getMenuItem = GetMenuItemUseCase(repo),
+        addMenuItem = AddMenuItemUseCase(repo),
+        deleteMenuItem = DeleteMenuItemUseCase(repo),
+        updateMenuItem = UpdateMenuItemUseCase(repo)
+    )
+
+    @Provides @Singleton
+    fun provideHomeUseCases(repo: HomeRepository): HomeUseCases = HomeUseCases(
+        getBanners = GetBannersUseCase(repo),
+        getPopularFood = GetPopularFoodUseCase(repo)
+    )
+
+    @Provides @Singleton
+    fun provideSearchUseCases(repo: SearchRepository): SearchUseCases = SearchUseCases(
+        searchMenuItems = SearchMenuItemsUseCase(repo)
+    )
+
+    @Provides @Singleton
+    fun provideDetailsUseCases(repo: DetailsRepository): DetailsUseCases = DetailsUseCases(
+        getFoodItemDetails = GetFoodItemDetailsUseCase(repo)
+    )
+
+    @Provides @Singleton
     fun provideHistoryUseCases(
-        historyRepository: HistoryRepository,
-        orderRepository: OrderRepository
-    ): HistoryUseCases {
-        return HistoryUseCases(
-            getOrderHistory = GetOrderHistoryUseCase(historyRepository),
-            cancelOrder = CancelOrderUseCase(orderRepository)
-        )
-    }
+        historyRepo: HistoryRepository,
+        orderRepo: OrderRepository
+    ): HistoryUseCases = HistoryUseCases(
+        getOrderHistory = GetOrderHistoryUseCase(historyRepo),
+        cancelOrder = CancelOrderUseCase(orderRepo)
+    )
 
-    @Provides
-    @Singleton
-    fun provideHomeUseCases(homeRepository: HomeRepository): HomeUseCases {
-        return HomeUseCases(
-            getBanners = GetBannersUseCase(homeRepository),
-            getPopularFood = GetPopularFoodUseCase(homeRepository)
-        )
-    }
+    @Provides @Singleton
+    fun provideCheckoutUseCases(repo: OrderRepository): CheckoutUseCases = CheckoutUseCases(
+        placeOrder = PlaceOrderUseCase(repo)
+    )
 
-    @Provides
-    @Singleton
-    fun provideMenuUseCases(menuRepository: MenuRepository): MenuUseCases {
-        return MenuUseCases(
-            getMenuItems = GetMenuItemsUseCase(menuRepository),
-            addMenuItem = AddMenuItemUseCase(menuRepository),
-            deleteMenuItem = DeleteMenuItemUseCase(menuRepository),
-            updateMenuItem = UpdateMenuItemUseCase(menuRepository),
-            getMenuItem = GetMenuItemUseCase(menuRepository)
-        )
-    }
+    @Provides @Singleton
+    fun provideOrderUseCases(repo: OrderRepository): OrderUseCases = OrderUseCases(
+        getOrdersForSeller = GetOrdersForSellerUseCase(repo),
+        updateOrderStatus = UpdateOrderStatusUseCase(repo)
+    )
 
-    @Provides
-    @Singleton
-    fun provideSearchUseCases(searchRepository: SearchRepository): SearchUseCases {
-        return SearchUseCases(
-            searchMenuItems = SearchMenuItemsUseCase(searchRepository)
-        )
-    }
+    @Provides @Singleton
+    fun provideAdminUseCases(repo: AdminRepository): AdminUseCases = AdminUseCases(
+        getPendingSellers = GetPendingSellersUseCase(repo),
+        approveSeller = ApproveSellerUseCase(repo),
+        declineSeller = DeclineSellerUseCase(repo),
+        getAllUsers = GetAllUsersUseCase(repo),
+        deleteUser = DeleteUserUseCase(repo),
+        getAllOrders = GetAllOrdersUseCase(repo),
+        deleteOrder = DeleteOrderUseCase(repo),
+        getDeliveryUsers = GetDeliveryUsersUseCase(repo),
+        getAnalyticsData = GetAnalyticsDataUseCase(repo),
+        getAllMenuItems = GetAllMenuItemsUseCase(repo),
+        deleteMenuItem = AdminDeleteMenuItemUseCase(repo),
+        updateUserRole = UpdateUserRoleUseCase(repo)
+    )
+
+    @Provides @Singleton
+    fun provideDeliveryUseCases(
+        deliveryRepo: DeliveryRepository,
+        orderRepo: OrderRepository,
+        geocodingRepo: GeocodingRepository
+    ): DeliveryUseCases = DeliveryUseCases(
+        getReadyForPickupOrders = GetReadyForPickupOrdersUseCase(deliveryRepo),
+        getOutForDeliveryOrders = GetOutForDeliveryOrdersUseCase(deliveryRepo),
+        getDeliveredOrders = GetDeliveredOrdersUseCase(deliveryRepo),
+        updateOrderStatus = UpdateOrderStatusUseCase(orderRepo),
+        getCoordinatesFromAddress = GetCoordinatesFromAddressUseCase(geocodingRepo),
+        acceptOrder = AcceptOrderUseCase(deliveryRepo)
+    )
 }

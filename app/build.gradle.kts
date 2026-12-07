@@ -3,7 +3,6 @@ plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
-    alias(libs.plugins.google.services)
     alias(libs.plugins.hilt)
     kotlin("kapt")
 }
@@ -42,6 +41,31 @@ android {
             )
         }
     }
+
+    flavorDimensions += "appType"
+    productFlavors {
+        create("buyer") {
+            dimension = "appType"
+            applicationIdSuffix = ".buyer"
+            versionNameSuffix = "-buyer"
+        }
+        create("seller") {
+            dimension = "appType"
+            applicationIdSuffix = ".seller"
+            versionNameSuffix = "-seller"
+        }
+        create("delivery") {
+            dimension = "appType"
+            applicationIdSuffix = ".delivery"
+            versionNameSuffix = "-delivery"
+        }
+        create("admin") {
+            dimension = "appType"
+            applicationIdSuffix = ".admin"
+            versionNameSuffix = "-admin"
+        }
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -53,6 +77,11 @@ android {
 }
 dependencies {
     implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.appcompat)
+    implementation(libs.material)
+    implementation(libs.androidx.constraintlayout)
+    implementation(libs.androidx.recyclerview)
+    implementation(libs.androidx.cardview)
     
     // Compose
     implementation(platform(libs.androidx.compose.bom))
@@ -72,24 +101,18 @@ dependencies {
     testImplementation(libs.junit)
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)
-    
-    // Firebase
-    implementation(platform(libs.firebase.bom))
-    implementation(libs.firebase.analytics)
-    implementation(libs.firebase.auth)
-    implementation(libs.firebase.database)
-    implementation(libs.firebase.firestore)
 
     // Google Sign-In
-    implementation(libs.play.services.auth)
     implementation("com.google.android.gms:play-services-location:21.0.1")
-
 
     // Coil
     implementation(libs.coil.compose)
-    
-    // Cloudinary
-    implementation("com.cloudinary:cloudinary-android:3.0.2")
+    implementation(libs.retrofit)
+    implementation(libs.retrofit.gson)
+
+    // OkHttp
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("com.squareup.okhttp3:logging-interceptor:4.12.0")
 
     // Hilt
     implementation(libs.hilt.android)

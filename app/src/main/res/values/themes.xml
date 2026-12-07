@@ -3,7 +3,6 @@
     <style name="Base.Theme.THEORACLESPLATE" parent="android:Theme.Material.Light.NoActionBar">
         <!-- Customize your light theme here. -->
         <item name="colorPrimary">@color/StartColor</item>
-        <item name="colorSecondary">@color/EndColor</item>
         <item name="android:statusBarColor">@color/white</item>
         <item name="android:windowLightStatusBar">true</item>
     </style>
