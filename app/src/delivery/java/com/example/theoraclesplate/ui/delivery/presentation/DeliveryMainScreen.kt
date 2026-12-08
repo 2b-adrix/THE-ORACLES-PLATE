@@ -28,6 +28,7 @@ sealed class DeliveryBottomTab(
 fun DeliveryMainScreen(
     tokenManager: TokenManager,
     onNavigateToOrderDetails: (String) -> Unit,
+    onNavigateToSupport: () -> Unit,
     onLogout: () -> Unit,
     viewModel: DeliveryDashboardViewModel = hiltViewModel()
 ) {
@@ -86,6 +87,7 @@ fun DeliveryMainScreen(
                 DeliveryBottomTab.Profile -> DeliveryProfileScreen(
                     viewModel = viewModel,
                     tokenManager = tokenManager,
+                    onNavigateToSupport = onNavigateToSupport,
                     onLogout = onLogout
                 )
             }

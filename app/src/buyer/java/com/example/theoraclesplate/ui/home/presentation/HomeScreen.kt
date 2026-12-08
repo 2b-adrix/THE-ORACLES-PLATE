@@ -16,9 +16,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -30,15 +32,17 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavController
-import androidx.navigation.compose.rememberNavController
 import coil.compose.AsyncImage
 import com.example.theoraclesplate.R
+import com.example.theoraclesplate.model.CityDto
 import com.example.theoraclesplate.model.FoodItem
+import com.example.theoraclesplate.model.RestaurantDto
+import com.example.theoraclesplate.ui.cart.viewmodel.CartEvent
 import com.example.theoraclesplate.ui.cart.viewmodel.CartViewModel
 import com.example.theoraclesplate.ui.common.PremiumBackground
 import com.example.theoraclesplate.ui.components.AppCard
@@ -47,9 +51,9 @@ import com.example.theoraclesplate.ui.components.ShimmerBanner
 import com.example.theoraclesplate.ui.components.ShimmerFoodItem
 import com.example.theoraclesplate.ui.home.viewmodel.HomeState
 import com.example.theoraclesplate.ui.home.viewmodel.HomeViewModel
+import com.example.theoraclesplate.ui.notifications.NotificationBellButton
 import com.example.theoraclesplate.ui.theme.THEORACLESPLATETheme
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 
 @Composable
 fun HomeScreen(
@@ -59,45 +63,84 @@ fun HomeScreen(
     cartViewModel: CartViewModel = hiltViewModel()
 ) {
     val state = viewModel.state.value
+    val cartState by cartViewModel.cartState.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
-    val scope = rememberCoroutineScope()
+
+    LaunchedEffect(cartState.toastMessage) {
+        val msg = cartState.toastMessage ?: return@LaunchedEffect
+        snackbarHostState.showSnackbar(msg)
+        cartViewModel.onEvent(CartEvent.ConsumeToast)
+    }
+
+    cartState.conflictPrompt?.let { prompt ->
+        AlertDialog(
+            onDismissRequest = { cartViewModel.onEvent(CartEvent.DismissConflict) },
+            title = { Text("Replace Cart Items?") },
+            text = { Text(prompt.message) },
+            confirmButton = {
+                TextButton(onClick = { cartViewModel.onEvent(CartEvent.ConfirmReplaceCart) }) {
+                    Text("Clear & Add", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { cartViewModel.onEvent(CartEvent.DismissConflict) }) {
+                    Text("Cancel", color = Color.White)
+                }
+            },
+            containerColor = Color(0xFF1A1A2E),
+            titleContentColor = Color.White,
+            textContentColor = Color.White.copy(alpha = 0.85f)
+        )
+    }
 
     HomeScreenContent(
         state = state,
         snackbarHostState = snackbarHostState,
+        onCitySelected = { viewModel.selectCity(it) },
+        onRestaurantSelected = { viewModel.selectRestaurant(it) },
         onViewMenuClick = onViewMenuClick,
-        onAddToCart = { food ->
-            cartViewModel.addToCart(food)
-            scope.launch {
-                snackbarHostState.showSnackbar("${food.name} added to cart")
-            }
-        },
+        onAddToCart = { food -> cartViewModel.addToCart(food) },
         onFoodClick = { food ->
-            rootNavController.navigate("details/${food.id}/${food.sellerId}")
+            val sellerOrRestaurant = food.restaurantId.ifBlank { food.sellerId.ifBlank { "default" } }
+            rootNavController.navigate("details/${food.id}/$sellerOrRestaurant")
         },
-        onProfileClick = { /* TODO */ }
+        onProfileClick = { rootNavController.navigate("profile") },
+        notificationBell = { NotificationBellButton(tint = Color.White) }
     )
 }
 
-@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun HomeScreenContent(
     state: HomeState,
     snackbarHostState: SnackbarHostState,
+    onCitySelected: (CityDto) -> Unit,
+    onRestaurantSelected: (RestaurantDto?) -> Unit,
     onViewMenuClick: () -> Unit,
     onAddToCart: (FoodItem) -> Unit,
     onFoodClick: (FoodItem) -> Unit,
-    onProfileClick: () -> Unit
+    onProfileClick: () -> Unit,
+    notificationBell: @Composable () -> Unit = {}
 ) {
     val isPreview = LocalInspectionMode.current
     val pagerState = rememberPagerState(pageCount = { if (isPreview && state.banners.isEmpty()) 1 else state.banners.size })
     var selectedCategory by remember { mutableStateOf("All") }
-    val categories = listOf("All", "Pizza", "Burger", "Sushi", "Desserts", "Drinks")
+    var showCityMenu by remember { mutableStateOf(false) }
+
+    val categories = remember(state.popularFood) {
+        val dynamic = state.popularFood.mapNotNull { it.category.takeIf { c -> c.isNotBlank() } }.distinct()
+        listOf("All") + dynamic
+    }
+
+    val filteredFood = remember(state.popularFood, selectedCategory) {
+        if (selectedCategory == "All") state.popularFood
+        else state.popularFood.filter { it.category.equals(selectedCategory, ignoreCase = true) }
+    }
 
     if (!isPreview && state.banners.isNotEmpty()) {
         LaunchedEffect(pagerState) {
             while (true) {
-                delay(3000)
+                delay(3500)
                 if (pagerState.pageCount > 0 && !pagerState.isScrollInProgress) {
                     val nextPage = (pagerState.currentPage + 1) % pagerState.pageCount
                     pagerState.animateScrollToPage(nextPage)
@@ -121,74 +164,112 @@ fun HomeScreenContent(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                Icons.Default.LocationOn, 
-                                contentDescription = null, 
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Column {
-                                Text(
-                                    text = "Deliver to",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = Color.White.copy(alpha = 0.5f)
+                        Box {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .clickable { showCityMenu = true }
+                                    .padding(vertical = 4.dp, horizontal = 4.dp)
+                            ) {
+                                Icon(
+                                    Icons.Default.LocationOn,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(20.dp)
                                 )
-                                Text(
-                                    text = "Home - 123 Main St",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color.White
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Column {
+                                    Text(
+                                        text = "Service City",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = Color.White.copy(alpha = 0.6f)
+                                    )
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(
+                                            text = state.selectedCity?.name ?: "Select City",
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = Color.White
+                                        )
+                                        Icon(
+                                            Icons.Default.ArrowDropDown,
+                                            contentDescription = "Choose city",
+                                            tint = Color.White
+                                        )
+                                    }
+                                }
+                            }
+
+                            DropdownMenu(
+                                expanded = showCityMenu,
+                                onDismissRequest = { showCityMenu = false },
+                                containerColor = Color(0xFF1A1A2E)
+                            ) {
+                                state.cities.forEach { city ->
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(
+                                                "${city.name}, ${city.state}",
+                                                color = if (city.id == state.selectedCity?.id) MaterialTheme.colorScheme.primary else Color.White
+                                            )
+                                        },
+                                        onClick = {
+                                            showCityMenu = false
+                                            selectedCategory = "All"
+                                            onCitySelected(city)
+                                        }
+                                    )
+                                }
+                            }
+                        }
+
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            notificationBell()
+                            Spacer(modifier = Modifier.width(6.dp))
+                            IconButton(
+                                onClick = onProfileClick,
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .clip(CircleShape)
+                                    .background(Color.White.copy(alpha = 0.1f))
+                            ) {
+                                Icon(
+                                    painter = painterResource(id = R.drawable.logo),
+                                    contentDescription = "Profile",
+                                    modifier = Modifier.size(28.dp),
+                                    tint = Color.Unspecified
                                 )
                             }
                         }
-                        IconButton(
-                            onClick = onProfileClick,
-                            modifier = Modifier
-                                .size(44.dp)
-                                .clip(CircleShape)
-                                .background(Color.White.copy(alpha = 0.1f))
-                        ) {
+                    }
+
+                    Spacer(modifier = Modifier.height(14.dp))
+
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(52.dp)
+                            .clip(MaterialTheme.shapes.medium)
+                            .background(Color.White.copy(alpha = 0.1f))
+                            .clickable { onViewMenuClick() }
+                            .padding(horizontal = 16.dp),
+                        contentAlignment = Alignment.CenterStart
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(
-                                painter = painterResource(id = R.drawable.logo),
-                                contentDescription = "Profile",
-                                modifier = Modifier.size(28.dp),
-                                tint = Color.Unspecified
+                                Icons.Default.Search,
+                                contentDescription = null,
+                                tint = Color.White.copy(alpha = 0.6f)
+                            )
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Text(
+                                "Search dishes in ${state.selectedCity?.name ?: "your city"}...",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = Color.White.copy(alpha = 0.6f)
                             )
                         }
                     }
-                    
-                    Spacer(modifier = Modifier.height(20.dp))
-                    
-                    OutlinedTextField(
-                        value = "",
-                        onValueChange = {},
-                        placeholder = { 
-                            Text(
-                                "Search for food...", 
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = Color.White.copy(alpha = 0.5f)
-                            ) 
-                        },
-                        leadingIcon = { 
-                            Icon(
-                                Icons.Default.Search, 
-                                contentDescription = null, 
-                                tint = Color.White.copy(alpha = 0.5f)
-                            ) 
-                        },
-                        modifier = Modifier.fillMaxWidth().height(54.dp),
-                        shape = MaterialTheme.shapes.medium,
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = MaterialTheme.colorScheme.primary,
-                            unfocusedBorderColor = Color.Transparent,
-                            focusedContainerColor = Color.White.copy(alpha = 0.1f),
-                            unfocusedContainerColor = Color.White.copy(alpha = 0.1f)
-                        ),
-                        readOnly = true,
-                        enabled = false
-                    )
                 }
             }
         ) { paddingValues ->
@@ -206,8 +287,8 @@ fun HomeScreenContent(
                             state = pagerState,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(200.dp)
-                                .padding(16.dp)
+                                .height(180.dp)
+                                .padding(horizontal = 16.dp, vertical = 8.dp)
                                 .clip(MaterialTheme.shapes.large)
                         ) { page ->
                             if (isPreview && state.banners.isEmpty()) {
@@ -220,6 +301,50 @@ fun HomeScreenContent(
                                     contentDescription = null,
                                     contentScale = ContentScale.Crop,
                                     modifier = Modifier.fillMaxSize()
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Restaurants in Selected City
+                if (state.restaurants.isNotEmpty()) {
+                    item {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 8.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Restaurants in ${state.selectedCity?.name ?: "City"}",
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White
+                            )
+                            if (state.selectedRestaurant != null) {
+                                Text(
+                                    text = "Show All",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.clickable { onRestaurantSelected(null) }
+                                )
+                            }
+                        }
+
+                        LazyRow(
+                            contentPadding = PaddingValues(horizontal = 16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            items(state.restaurants) { restaurant ->
+                                val isSelected = state.selectedRestaurant?.id == restaurant.id
+                                RestaurantCard(
+                                    restaurant = restaurant,
+                                    isSelected = isSelected,
+                                    onClick = {
+                                        onRestaurantSelected(if (isSelected) null else restaurant)
+                                    }
                                 )
                             }
                         }
@@ -256,19 +381,19 @@ fun HomeScreenContent(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "Popular Choices",
+                            text = state.selectedRestaurant?.let { "${it.name} Menu" } ?: "Available Dishes",
                             style = MaterialTheme.typography.headlineSmall,
                             fontWeight = FontWeight.Bold,
                             color = Color.White
                         )
 
                         Text(
-                            text = "See All",
+                            text = "Search All",
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.clickable { onViewMenuClick() }
@@ -276,38 +401,48 @@ fun HomeScreenContent(
                     }
                 }
 
-                if (state.isLoading && state.popularFood.isEmpty()) {
-                    items(5) {
+                if (!state.error.isNullOrBlank()) {
+                    item {
+                        Text(
+                            text = state.error,
+                            color = Color(0xFFFF6B6B),
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                        )
+                    }
+                }
+
+                if (state.isLoading && filteredFood.isEmpty()) {
+                    items(4) {
                         ShimmerFoodItem()
                     }
-                } else if (state.popularFood.isEmpty() && !isPreview) {
+                } else if (filteredFood.isEmpty() && !isPreview) {
                     item {
-                        Box(modifier = Modifier.fillMaxWidth().padding(48.dp), contentAlignment = Alignment.Center) {
+                        Box(modifier = Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
                             Text(
-                                text = "Discovering delicious options...", 
+                                text = "No open restaurant dishes available in ${state.selectedCity?.name ?: "this city"} yet.",
                                 style = MaterialTheme.typography.bodyLarge,
-                                color = Color.White.copy(alpha = 0.5f)
+                                color = Color.White.copy(alpha = 0.6f)
                             )
                         }
                     }
                 } else {
-                    val foodItems = if (isPreview && state.popularFood.isEmpty()) {
+                    val foodItems = if (isPreview && filteredFood.isEmpty()) {
                         listOf(
-                            FoodItem(id = "1", name = "Premium Burger", price = 15.0, description = "Juicy beef patty"),
-                            FoodItem(id = "2", name = "Artisan Pizza", price = 22.0, description = "Wood-fired crust")
+                            FoodItem(id = "1", name = "Paneer Tikka Pizza", price = 249.0, restaurantName = "Oracle Kitchen"),
+                            FoodItem(id = "2", name = "Masala Dosa", price = 140.0, restaurantName = "Mewar Spice")
                         )
                     } else {
-                        state.popularFood
+                        filteredFood
                     }
 
                     itemsIndexed(foodItems) { index, food ->
                         val alpha = remember { Animatable(0f) }
-                        LaunchedEffect(key1 = food) {
-                            delay(index * 50L)
-                            alpha.animateTo(1f, animationSpec = tween(300))
+                        LaunchedEffect(key1 = food.id) {
+                            delay((index.coerceAtMost(8)) * 40L)
+                            alpha.animateTo(1f, animationSpec = tween(250))
                         }
                         PopularFoodItem(
-                            food = food, 
+                            food = food,
                             modifier = Modifier.alpha(alpha.value),
                             onAddClick = { onAddToCart(food) },
                             onCardClick = { onFoodClick(food) }
@@ -315,6 +450,60 @@ fun HomeScreenContent(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+fun RestaurantCard(
+    restaurant: RestaurantDto,
+    isSelected: Boolean,
+    onClick: () -> Unit
+) {
+    AppCard(
+        style = CardStyle.Glass,
+        onClick = onClick,
+        modifier = Modifier.width(210.dp)
+    ) {
+        Column {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    Icons.Default.Storefront,
+                    contentDescription = null,
+                    tint = if (isSelected) MaterialTheme.colorScheme.primary else Color.White,
+                    modifier = Modifier.size(20.dp)
+                )
+                Surface(
+                    color = if (restaurant.isOnline) Color(0xFF00C851).copy(alpha = 0.2f) else Color.Gray.copy(alpha = 0.25f),
+                    shape = RoundedCornerShape(6.dp)
+                ) {
+                    Text(
+                        text = if (restaurant.isOnline) "OPEN" else "OFFLINE",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (restaurant.isOnline) Color(0xFF00C851) else Color.White.copy(alpha = 0.6f),
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = restaurant.name,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = if (isSelected) MaterialTheme.colorScheme.primary else Color.White,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = "${restaurant.openingTime} - ${restaurant.closingTime}",
+                style = MaterialTheme.typography.labelSmall,
+                color = Color.White.copy(alpha = 0.6f)
+            )
         }
     }
 }
@@ -342,7 +531,7 @@ fun PopularFoodItem(food: FoodItem, modifier: Modifier = Modifier, onCardClick: 
                 )
                 Surface(
                     modifier = Modifier.align(Alignment.TopStart).padding(4.dp),
-                    color = Color.Black.copy(alpha = 0.6f),
+                    color = Color.Black.copy(alpha = 0.65f),
                     shape = RoundedCornerShape(8.dp)
                 ) {
                     Row(
@@ -351,7 +540,7 @@ fun PopularFoodItem(food: FoodItem, modifier: Modifier = Modifier, onCardClick: 
                     ) {
                         Icon(Icons.Default.Star, contentDescription = null, tint = Color.Yellow, modifier = Modifier.size(12.dp))
                         Spacer(modifier = Modifier.width(2.dp))
-                        Text("4.5", style = MaterialTheme.typography.labelSmall, color = Color.White)
+                        Text(String.format("%.1f", food.rating), style = MaterialTheme.typography.labelSmall, color = Color.White)
                     }
                 }
             }
@@ -367,14 +556,23 @@ fun PopularFoodItem(food: FoodItem, modifier: Modifier = Modifier, onCardClick: 
                     fontWeight = FontWeight.Bold,
                     color = Color.White
                 )
+                if (food.restaurantName.isNotBlank()) {
+                    Text(
+                        text = food.restaurantName,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color.White.copy(alpha = 0.7f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
                 Text(
-                    text = "Fast Delivery • 20 min",
+                    text = "${if (food.isVeg) "Veg" else "Non-Veg"} • ${food.category}",
                     style = MaterialTheme.typography.labelSmall,
-                    color = Color.White.copy(alpha = 0.5f)
+                    color = if (food.isVeg) Color(0xFF4CAF50) else Color(0xFFFF7043)
                 )
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = "$${food.price}",
+                    text = "₹${String.format("%.2f", food.price)}",
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.primary,
                     fontWeight = FontWeight.ExtraBold
@@ -383,9 +581,13 @@ fun PopularFoodItem(food: FoodItem, modifier: Modifier = Modifier, onCardClick: 
 
             IconButton(
                 onClick = onAddClick,
+                enabled = food.isAvailable,
                 modifier = Modifier
                     .size(40.dp)
-                    .background(MaterialTheme.colorScheme.primary, CircleShape)
+                    .background(
+                        if (food.isAvailable) MaterialTheme.colorScheme.primary else Color.Gray,
+                        CircleShape
+                    )
             ) {
                 Icon(
                     Icons.Default.Add,
@@ -405,6 +607,8 @@ fun HomeScreenPreview() {
         HomeScreenContent(
             state = HomeState(),
             snackbarHostState = remember { SnackbarHostState() },
+            onCitySelected = {},
+            onRestaurantSelected = {},
             onViewMenuClick = {},
             onAddToCart = {},
             onFoodClick = {},

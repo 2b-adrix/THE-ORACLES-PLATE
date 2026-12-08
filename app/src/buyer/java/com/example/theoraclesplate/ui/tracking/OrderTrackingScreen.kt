@@ -1,12 +1,14 @@
 package com.example.theoraclesplate.buyer.ui.tracking
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.DirectionsBike
 import androidx.compose.material.icons.filled.Phone
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -15,38 +17,45 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.hilt.navigation.compose.hiltViewModel
+import com.example.theoraclesplate.data.realtime.RealtimeConnectionState
 import com.example.theoraclesplate.ui.components.OsmMapView
-import kotlinx.coroutines.delay
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun OrderTrackingScreen(
     orderId: String,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    viewModel: OrderTrackingViewModel = hiltViewModel()
 ) {
-    // Simulated Driver GPS Coordinates starting near Sydney
-    var driverLat by remember { mutableStateOf(-33.8650) }
-    var driverLng by remember { mutableStateOf(151.2050) }
-    var orderStatus by remember { mutableStateOf("Out for Delivery") }
+    val state by viewModel.state.collectAsState()
 
-    // Live GPS simulation loop
-    LaunchedEffect(key1 = true) {
-        while (true) {
-            delay(3000)
-            // Move driver towards customer address (-33.8688, 151.2093)
-            driverLat -= 0.0003
-            driverLng += 0.0004
-            if (driverLat <= -33.8688 && driverLng >= 151.2093) {
-                orderStatus = "Arrived at Destination"
-                break
-            }
-        }
+    LaunchedEffect(orderId) {
+        viewModel.startTracking(orderId)
     }
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Live Order Tracking", color = Color.White) },
+                title = {
+                    Column {
+                        Text(
+                            text = state.order?.orderNumber?.takeIf { it.isNotBlank() }?.let { "Order $it" } ?: "Order Tracking",
+                            color = Color.White,
+                            fontSize = 18.sp
+                        )
+                        val liveBadge = when (state.connectionState) {
+                            RealtimeConnectionState.CONNECTED -> "Live tracking connected"
+                            RealtimeConnectionState.CONNECTING -> "Connecting live feed..."
+                            RealtimeConnectionState.DISCONNECTED -> "Syncing via polling"
+                        }
+                        Text(
+                            text = liveBadge,
+                            color = if (state.connectionState == RealtimeConnectionState.CONNECTED) Color(0xFF4CAF50) else Color.White.copy(alpha = 0.65f),
+                            fontSize = 11.sp
+                        )
+                    }
+                },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Color.White)
@@ -61,106 +70,191 @@ fun OrderTrackingScreen(
                 .fillMaxSize()
                 .padding(paddingValues)
         ) {
-            // OpenStreetMap View
-            OsmMapView(
-                driverLat = driverLat,
-                driverLng = driverLng,
-                customerLat = -33.8688,
-                customerLng = 151.2093,
-                modifier = Modifier.fillMaxSize()
-            )
+            val order = state.order
+            val tracking = state.tracking
+            if (state.isLoading && order == null) {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+                }
+            } else if (order == null) {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Text(state.error ?: "Unable to load order", color = Color.Red)
+                }
+            } else {
+                val pickupLat = tracking?.pickupLat ?: order.pickupLat
+                val pickupLng = tracking?.pickupLng ?: order.pickupLng
+                val customerLat = tracking?.deliveryLat ?: order.deliveryLat ?: pickupLat ?: 24.5854
+                val customerLng = tracking?.deliveryLng ?: order.deliveryLng ?: pickupLng ?: 73.7125
+                val driverLat = tracking?.driverLat
+                val driverLng = tracking?.driverLng
 
-            // Bottom Driver Details & Status Card Overlay
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .align(Alignment.BottomCenter)
-                    .padding(16.dp),
-                shape = RoundedCornerShape(24.dp),
-                colors = CardDefaults.cardColors(containerColor = Color(0xFF1E1E2C).copy(alpha = 0.95f)),
-                elevation = CardDefaults.cardElevation(defaultElevation = 8.dp)
-            ) {
-                Column(
+                OsmMapView(
+                    driverLat = driverLat,
+                    driverLng = driverLng,
+                    customerLat = customerLat,
+                    customerLng = customerLng,
+                    pickupLat = pickupLat,
+                    pickupLng = pickupLng,
+                    modifier = Modifier.fillMaxSize()
+                )
+
+                Card(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(20.dp)
+                        .align(Alignment.BottomCenter)
+                        .padding(16.dp),
+                    shape = RoundedCornerShape(24.dp),
+                    colors = CardDefaults.cardColors(containerColor = Color(0xFF1E1E2C).copy(alpha = 0.96f)),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 8.dp)
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 340.dp)
+                            .verticalScroll(rememberScrollState())
+                            .padding(20.dp)
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = MaterialTheme.colorScheme.primaryContainer,
-                                modifier = Modifier.size(48.dp)
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        Icons.Default.DirectionsBike,
-                                        contentDescription = "Driver",
-                                        tint = MaterialTheme.colorScheme.primary
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
+                                    modifier = Modifier.size(48.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            Icons.Default.DirectionsBike,
+                                            contentDescription = "Driver",
+                                            tint = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
+                                }
+                                Spacer(modifier = Modifier.width(12.dp))
+                                Column {
+                                    val riderName = tracking?.deliveryPersonName?.takeIf { it.isNotBlank() }
+                                        ?: order.deliveryPersonName?.takeIf { it.isNotBlank() }
+                                        ?: "Delivery Partner Pending"
+                                    Text(
+                                        text = riderName,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color.White
+                                    )
+                                    Text(
+                                        text = "${order.restaurantName.ifBlank { "Restaurant" }} • ${order.paymentMethod} (${order.paymentStatus.ifBlank { "PENDING" }})",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = Color.White.copy(alpha = 0.7f)
+                                    )
+                                    if (!tracking?.deliveryPersonPhone.isNullOrBlank()) {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Icon(Icons.Default.Phone, contentDescription = null, tint = Color(0xFF4CAF50), modifier = Modifier.size(12.dp))
+                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Text(
+                                                text = tracking!!.deliveryPersonPhone!!,
+                                                fontSize = 11.sp,
+                                                color = Color(0xFF4CAF50)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            Column(horizontalAlignment = Alignment.End) {
+                                Text(
+                                    text = "₹${String.format("%.2f", order.totalAmount)}",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                if (driverLat != null && driverLng != null) {
+                                    Text(
+                                        text = "GPS LIVE",
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color(0xFF4CAF50)
                                     )
                                 }
                             }
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Column {
+                        }
+
+                        if (order.dispatchAlert || tracking?.dispatchAlert == true) {
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Default.Warning, contentDescription = null, tint = Color(0xFFFFC107), modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
                                 Text(
-                                    text = "John Express Rider",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color.White
-                                )
-                                Text(
-                                    text = "Toyota Prius • NSW-9821",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = Color.White.copy(alpha = 0.7f)
+                                    text = "Admin dispatch desk notified to assign a rider",
+                                    color = Color(0xFFFFC107),
+                                    fontSize = 12.sp
                                 )
                             }
                         }
 
-                        IconButton(onClick = { /* Phone call handler */ }) {
-                            Icon(Icons.Default.Phone, contentDescription = "Call Driver", tint = Color(0xFF4CAF50))
-                        }
-                    }
+                        Spacer(modifier = Modifier.height(14.dp))
+                        HorizontalDivider(color = Color.White.copy(alpha = 0.1f))
+                        Spacer(modifier = Modifier.height(14.dp))
 
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    HorizontalDivider(color = Color.White.copy(alpha = 0.1f))
-
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column {
-                            Text(
-                                text = "Order Status",
-                                fontSize = 12.sp,
-                                color = Color.White.copy(alpha = 0.6f)
-                            )
-                            Text(
-                                text = orderStatus,
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                        }
-
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = Color(0xFF4CAF50).copy(alpha = 0.2f)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(
-                                text = "ETA: ~8 Mins",
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                                color = Color(0xFF4CAF50),
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 12.sp
-                            )
+                            Column {
+                                Text(
+                                    text = "Current Status",
+                                    fontSize = 12.sp,
+                                    color = Color.White.copy(alpha = 0.6f)
+                                )
+                                Text(
+                                    text = order.status.replace("_", " "),
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                            if (order.estimatedPrepMinutes != null) {
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = Color(0xFF4CAF50).copy(alpha = 0.2f)
+                                ) {
+                                    Text(
+                                        text = "Prep: ${order.estimatedPrepMinutes} mins",
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                        color = Color(0xFF4CAF50),
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 12.sp
+                                    )
+                                }
+                            }
+                        }
+
+                        if (order.timeline.isNotEmpty()) {
+                            Spacer(modifier = Modifier.height(12.dp))
+                            Text("Timeline", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                            Spacer(modifier = Modifier.height(6.dp))
+                            order.timeline.forEach { step ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 2.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        text = step.toStatus.replace("_", " "),
+                                        color = Color.White.copy(alpha = 0.85f),
+                                        fontSize = 12.sp
+                                    )
+                                    Text(
+                                        text = step.note ?: step.createdAt?.take(16)?.replace("T", " ").orEmpty(),
+                                        color = Color.White.copy(alpha = 0.55f),
+                                        fontSize = 11.sp
+                                    )
+                                }
+                            }
                         }
                     }
                 }

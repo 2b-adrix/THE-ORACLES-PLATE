@@ -45,13 +45,14 @@ fun AdminPanelScreen(
         }
     }
 
+    val sessionViewModel: com.example.theoraclesplate.ui.auth.viewmodel.SessionViewModel = hiltViewModel()
     AdminPanelScreenContent(
         state = state,
         onEvent = viewModel::onEvent,
         onLogout = {
-            // TODO: Call logout via ViewModel/TokenManager
-            navController.navigate("login") {
-                popUpTo("admin_panel") { inclusive = true }
+            sessionViewModel.tokenManager.clearAll()
+            navController.navigate("admin_login") {
+                popUpTo(0) { inclusive = true }
             }
         }
     )

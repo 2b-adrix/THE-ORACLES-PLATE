@@ -7,12 +7,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.*
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -24,9 +24,11 @@ import com.example.theoraclesplate.ui.delivery.viewmodel.DeliveryDashboardViewMo
 fun DeliveryProfileScreen(
     viewModel: DeliveryDashboardViewModel,
     tokenManager: TokenManager,
+    onNavigateToSupport: () -> Unit = {},
     onLogout: () -> Unit
 ) {
     val state by viewModel.state.collectAsState()
+    val profile = state.profile
 
     Column(
         modifier = Modifier
@@ -35,7 +37,6 @@ fun DeliveryProfileScreen(
             .padding(16.dp)
             .verticalScroll(rememberScrollState())
     ) {
-        // ─── Delivery Partner Profile Header ────────────────────────────────
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(20.dp),
@@ -53,12 +54,7 @@ fun DeliveryProfileScreen(
                     modifier = Modifier.size(80.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            Icons.Default.Person,
-                            contentDescription = "Profile Photo",
-                            tint = Color.White,
-                            modifier = Modifier.size(48.dp)
-                        )
+                        Icon(Icons.Default.Person, contentDescription = "Profile Photo", tint = Color.White, modifier = Modifier.size(48.dp))
                     }
                 }
 
@@ -72,26 +68,32 @@ fun DeliveryProfileScreen(
                 )
 
                 Text(
-                    text = "Partner ID: ${state.deliveryBoyId}",
+                    text = "Partner ID: ${state.deliveryBoyId.take(12)}",
                     fontSize = 13.sp,
                     color = Color.White.copy(alpha = 0.6f)
                 )
 
                 Spacer(modifier = Modifier.height(8.dp))
 
+                val isApproved = state.kycStatus.equals("APPROVED", ignoreCase = true)
                 Surface(
                     shape = RoundedCornerShape(8.dp),
-                    color = Color(0xFF22C55E).copy(alpha = 0.2f)
+                    color = (if (isApproved) Color(0xFF22C55E) else Color(0xFFF59E0B)).copy(alpha = 0.2f)
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(Icons.Default.CheckCircle, contentDescription = "Verified", tint = Color(0xFF22C55E), modifier = Modifier.size(14.dp))
+                        Icon(
+                            if (isApproved) Icons.Default.CheckCircle else Icons.Default.HourglassTop,
+                            contentDescription = "KYC Status",
+                            tint = if (isApproved) Color(0xFF22C55E) else Color(0xFFF59E0B),
+                            modifier = Modifier.size(14.dp)
+                        )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = "VERIFIED PARTNER",
-                            color = Color(0xFF22C55E),
+                            text = "KYC ${state.kycStatus}",
+                            color = if (isApproved) Color(0xFF22C55E) else Color(0xFFF59E0B),
                             fontWeight = FontWeight.Bold,
                             fontSize = 11.sp
                         )
@@ -102,41 +104,49 @@ fun DeliveryProfileScreen(
 
         Spacer(modifier = Modifier.height(20.dp))
 
-        // ─── Personal Information ────────────────────────────────────────────
         ProfileSectionCard(title = "PERSONAL INFORMATION") {
-            ProfileInfoRow(Icons.Default.Phone, "Phone Number", "+91 98210-38491")
+            ProfileInfoRow(Icons.Default.Phone, "Phone Number", profile?.phone?.takeIf { it.isNotBlank() } ?: "Not provided")
             Spacer(modifier = Modifier.height(10.dp))
-            ProfileInfoRow(Icons.Default.Email, "Email Address", "aditya.mishra@oracle.com")
+            ProfileInfoRow(Icons.Default.Email, "Email Address", state.deliveryBoyEmail.ifBlank { "Not provided" })
             Spacer(modifier = Modifier.height(10.dp))
-            ProfileInfoRow(Icons.Default.Home, "Address", "Main City, Gangrar")
+            ProfileInfoRow(Icons.Default.LocationCity, "Service City", profile?.cityName?.takeIf { it.isNotBlank() } ?: "Unassigned")
         }
 
         Spacer(modifier = Modifier.height(16.dp))
 
-        // ─── Vehicle & License Details ───────────────────────────────────────
-        ProfileSectionCard(title = "DELIVERY INFORMATION") {
-            ProfileInfoRow(Icons.Default.TwoWheeler, "Vehicle Type", state.vehicleDetails)
+        ProfileSectionCard(title = "VEHICLE & LICENSE") {
+            ProfileInfoRow(Icons.Default.TwoWheeler, "Vehicle", state.vehicleDetails)
             Spacer(modifier = Modifier.height(10.dp))
-            ProfileInfoRow(Icons.Default.Badge, "Driving License", "${state.licenseNumber} (Verified)")
+            ProfileInfoRow(Icons.Default.Badge, "Driving License", state.licenseNumber)
         }
 
         Spacer(modifier = Modifier.height(16.dp))
 
-        // ─── Performance & Rating Metrics ────────────────────────────────────
-        ProfileSectionCard(title = "PERFORMANCE & RATINGS") {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
+        ProfileSectionCard(title = "PERFORMANCE") {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 ProfileStat("Total Deliveries", "${state.totalDeliveries}")
-                ProfileStat("Rating", "${state.rating} ★")
-                ProfileStat("Success Rate", "99.2%")
+                ProfileStat("Rating", "${String.format("%.1f", state.rating)} ★")
+                ProfileStat("Earnings", "₹${String.format("%.0f", state.totalEarnings)}")
             }
         }
 
-        Spacer(modifier = Modifier.height(24.dp))
+        Spacer(modifier = Modifier.height(20.dp))
 
-        // Logout Button
+        OutlinedButton(
+            onClick = onNavigateToSupport,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(48.dp),
+            shape = RoundedCornerShape(14.dp),
+            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF22C55E))
+        ) {
+            Icon(Icons.Default.SupportAgent, contentDescription = "Support", tint = Color(0xFF22C55E))
+            Spacer(modifier = Modifier.width(8.dp))
+            Text("HELP & PARTNER SUPPORT", color = Color(0xFF22C55E), fontWeight = FontWeight.Bold)
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+
         Button(
             onClick = {
                 tokenManager.clearAll()
@@ -148,7 +158,7 @@ fun DeliveryProfileScreen(
             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFEF4444)),
             shape = RoundedCornerShape(14.dp)
         ) {
-            Icon(Icons.Default.Logout, contentDescription = "Logout", tint = Color.White)
+            Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = "Logout", tint = Color.White)
             Spacer(modifier = Modifier.width(8.dp))
             Text("LOGOUT PARTNER ACCOUNT", fontWeight = FontWeight.Bold)
         }
@@ -165,15 +175,8 @@ fun ProfileSectionCard(
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = Color(0xFF1F2D4D))
     ) {
-        Column(
-            modifier = Modifier.padding(16.dp)
-        ) {
-            Text(
-                text = title,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Bold,
-                color = Color.White.copy(alpha = 0.5f)
-            )
+        Column(modifier = Modifier.padding(16.dp)) {
+            Text(text = title, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color.White.copy(alpha = 0.5f))
             Spacer(modifier = Modifier.height(12.dp))
             content()
         }

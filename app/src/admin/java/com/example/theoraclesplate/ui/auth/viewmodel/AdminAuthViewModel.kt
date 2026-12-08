@@ -38,16 +38,12 @@ class AdminAuthViewModel @Inject constructor(
                     try {
                         val authResult = authUseCases.loginUser(state.value.email, state.value.password)
                         val userId = authResult.toString()
-                        if (userId != null) {
-                            val role = authUseCases.getUserRole(userId)
-                            if (role == "admin") {
-                                _eventFlow.emit(UiEvent.AuthSuccess)
-                            } else {
-                                authUseCases.logoutUser()
-                                _eventFlow.emit(UiEvent.ShowSnackbar("Access denied: Not an admin"))
-                            }
+                        val role = authUseCases.getUserRole(userId)
+                        if (role.equals("admin", ignoreCase = true)) {
+                            _eventFlow.emit(UiEvent.AuthSuccess)
                         } else {
-                            _eventFlow.emit(UiEvent.ShowSnackbar("Login failed"))
+                            authUseCases.logoutUser()
+                            _eventFlow.emit(UiEvent.ShowSnackbar("Access denied: Not an admin"))
                         }
                     } catch (e: Exception) {
                         _eventFlow.emit(UiEvent.ShowSnackbar(e.message ?: "Unknown error"))

@@ -33,7 +33,15 @@ android {
         kotlinCompilerExtensionVersion = "1.6.0"
     }
     buildTypes {
+        debug {
+            val debugBaseUrl = (project.findProperty("ORACLE_API_BASE_URL_DEBUG") as String?)
+                ?: "http://10.0.2.2:8080/"
+            buildConfigField("String", "API_BASE_URL", "\"$debugBaseUrl\"")
+        }
         release {
+            val releaseBaseUrl = (project.findProperty("ORACLE_API_BASE_URL_RELEASE") as String?)
+                ?: "https://api.oraclesplate.com/"
+            buildConfigField("String", "API_BASE_URL", "\"$releaseBaseUrl\"")
             isMinifyEnabled = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
@@ -99,10 +107,15 @@ dependencies {
     androidTestImplementation(libs.androidx.ui.test.junit4)
 
     testImplementation(libs.junit)
+    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.10.1")
+    testImplementation("io.mockk:mockk:1.13.13")
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)
 
-    // Google Sign-In
+    // Security (EncryptedSharedPreferences)
+    implementation("androidx.security:security-crypto:1.1.0")
+
+    // Google Play Services Location
     implementation("com.google.android.gms:play-services-location:21.0.1")
 
     // Coil

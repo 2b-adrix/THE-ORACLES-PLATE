@@ -2,18 +2,31 @@ package com.example.theoraclesplate.ui.admin.allorders.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.theoraclesplate.domain.use_case.AdminUseCases
+import com.example.theoraclesplate.data.repository.PlatformV1Repository
+import com.example.theoraclesplate.model.DeliveryProfileDto
 import com.example.theoraclesplate.model.Order
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
+data class AllOrdersState(
+    val orders: List<Order> = emptyList(),
+    val partners: List<DeliveryProfileDto> = emptyList(),
+    val isLoading: Boolean = false,
+    val error: String? = null
+)
+
+sealed class AllOrdersEvent {
+    data class DeleteOrder(val orderId: String) : AllOrdersEvent()
+    data class AssignDriver(val orderId: String, val driverId: String) : AllOrdersEvent()
+    object Refresh : AllOrdersEvent()
+}
+
 @HiltViewModel
 class AllOrdersViewModel @Inject constructor(
-    private val adminUseCases: AdminUseCases
+    private val platformV1Repository: PlatformV1Repository
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(AllOrdersState())
@@ -23,47 +36,31 @@ class AllOrdersViewModel @Inject constructor(
         getAllOrders()
     }
 
-    private fun getAllOrders() {
+    fun getAllOrders() {
         viewModelScope.launch {
-            adminUseCases.getAllOrders().collectLatest { result ->
-                _state.value = when {
-                    result.isSuccess -> {
-                        state.value.copy(
-                            orders = result.getOrNull() ?: emptyList(),
-                            isLoading = false
-                        )
-                    }
-                    result.isFailure -> {
-                        state.value.copy(
-                            error = result.exceptionOrNull()?.message,
-                            isLoading = false
-                        )
-                    }
-                    else -> {
-                        state.value.copy(isLoading = true)
-                    }
-                }
+            _state.value = _state.value.copy(isLoading = true, error = null)
+            try {
+                val orders = platformV1Repository.adminListOrders()
+                val partners = platformV1Repository.adminListDeliveryPartners()
+                _state.value = _state.value.copy(orders = orders, partners = partners, isLoading = false)
+            } catch (e: Exception) {
+                _state.value = _state.value.copy(error = e.message, isLoading = false)
             }
         }
     }
 
     fun onEvent(event: AllOrdersEvent) {
         viewModelScope.launch {
-            when (event) {
-                is AllOrdersEvent.DeleteOrder -> {
-                    adminUseCases.deleteOrder(event.orderId)
+            try {
+                when (event) {
+                    is AllOrdersEvent.Refresh -> Unit
+                    is AllOrdersEvent.DeleteOrder -> platformV1Repository.adminCancelOrder(event.orderId, "Cancelled by admin")
+                    is AllOrdersEvent.AssignDriver -> platformV1Repository.adminAssignDriver(event.orderId, event.driverId, "Manual admin assignment")
                 }
+                getAllOrders()
+            } catch (e: Exception) {
+                _state.value = _state.value.copy(error = e.message)
             }
         }
     }
-}
-
-data class AllOrdersState(
-    val orders: List<Order> = emptyList(),
-    val isLoading: Boolean = false,
-    val error: String? = null
-)
-
-sealed class AllOrdersEvent {
-    data class DeleteOrder(val orderId: String) : AllOrdersEvent()
 }

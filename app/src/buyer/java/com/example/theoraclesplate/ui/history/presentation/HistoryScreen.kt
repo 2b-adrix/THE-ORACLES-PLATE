@@ -1,10 +1,8 @@
 package com.example.theoraclesplate.ui.history.presentation
 
 import android.widget.Toast
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -13,6 +11,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -25,7 +25,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavController
 import coil.compose.AsyncImage
@@ -54,9 +53,13 @@ fun HistoryScreen(
     val historyState by viewModel.state.collectAsState()
     val context = LocalContext.current
 
+    LaunchedEffect(Unit) {
+        viewModel.onEvent(HistoryEvent.Refresh)
+    }
+
     LaunchedEffect(key1 = true) {
         viewModel.eventFlow.collectLatest {
-            when(it) {
+            when (it) {
                 is HistoryViewModel.UiEvent.NavigateToCart -> {
                     navController.navigate("cart_screen")
                 }
@@ -70,6 +73,7 @@ fun HistoryScreen(
     HistoryScreenContent(
         state = historyState,
         onBack = { navController.popBackStack() },
+        onTrackOrder = { orderId -> navController.navigate("tracking/$orderId") },
         onEvent = viewModel::onEvent
     )
 }
@@ -79,9 +83,23 @@ fun HistoryScreen(
 fun HistoryScreenContent(
     state: HistoryState,
     onBack: () -> Unit,
+    onTrackOrder: (String) -> Unit,
     onEvent: (HistoryEvent) -> Unit
 ) {
     var showCancelDialog by remember { mutableStateOf<String?>(null) }
+    var reviewTargetOrder by remember { mutableStateOf<Order?>(null) }
+
+    if (reviewTargetOrder != null) {
+        OrderReviewDialog(
+            order = reviewTargetOrder!!,
+            isSubmitting = state.isSubmittingReview,
+            onDismiss = { reviewTargetOrder = null },
+            onSubmit = { rating, comment ->
+                onEvent(HistoryEvent.SubmitReview(reviewTargetOrder!!.orderId, rating, comment))
+                reviewTargetOrder = null
+            }
+        )
+    }
 
     if (showCancelDialog != null) {
         AlertDialog(
@@ -109,6 +127,31 @@ fun HistoryScreenContent(
         )
     }
 
+    if (state.reorderConflictOrder != null && state.reorderConflictMessage != null) {
+        AlertDialog(
+            onDismissRequest = { onEvent(HistoryEvent.DismissConflict) },
+            title = { Text("Replace Cart Items?") },
+            text = { Text(state.reorderConflictMessage) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onEvent(HistoryEvent.Reorder(state.reorderConflictOrder, replaceCart = true))
+                    }
+                ) {
+                    Text("Clear & Add", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { onEvent(HistoryEvent.DismissConflict) }) {
+                    Text("Cancel", color = Color.White)
+                }
+            },
+            containerColor = Color(0xFF1A1A2E),
+            titleContentColor = Color.White,
+            textContentColor = Color.White.copy(alpha = 0.85f)
+        )
+    }
+
     PremiumBackground {
         Scaffold(
             topBar = {
@@ -129,17 +172,17 @@ fun HistoryScreenContent(
                     .fillMaxSize()
                     .padding(padding)
             ) {
-                if (state.isLoading) {
+                if (state.isLoading && state.orders.isEmpty()) {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
                     }
                 } else if (state.error != null) {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Text(text = state.error, color = Color.Red)
+                        Text(text = state.error, color = Color(0xFFFF6B6B))
                     }
                 } else if (state.orders.isEmpty()) {
                     Box(
-                        modifier = Modifier.fillMaxSize(), 
+                        modifier = Modifier.fillMaxSize(),
                         contentAlignment = Alignment.Center
                     ) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
@@ -160,15 +203,18 @@ fun HistoryScreenContent(
                     ) {
                         itemsIndexed(state.orders) { index, order ->
                             val alpha = remember { Animatable(0f) }
-                            LaunchedEffect(key1 = order) {
-                                delay(index * 80L)
-                                alpha.animateTo(1f, tween(300))
+                            LaunchedEffect(key1 = order.orderId) {
+                                delay((index.coerceAtMost(8)) * 40L)
+                                alpha.animateTo(1f, tween(250))
                             }
                             HistoryItemRow(
-                                order,
+                                order = order,
+                                isReviewed = order.orderId in state.reviewedOrderIds,
                                 modifier = Modifier.alpha(alpha.value),
+                                onTrackOrder = { onTrackOrder(order.orderId) },
                                 onReorder = { onEvent(HistoryEvent.Reorder(order)) },
-                                onCancel = { showCancelDialog = order.orderId }
+                                onCancel = { showCancelDialog = order.orderId },
+                                onRateOrder = { reviewTargetOrder = order }
                             )
                         }
                     }
@@ -179,11 +225,36 @@ fun HistoryScreenContent(
 }
 
 @Composable
-fun HistoryItemRow(order: Order, modifier: Modifier = Modifier, onReorder: () -> Unit, onCancel: () -> Unit) {
+fun HistoryItemRow(
+    order: Order,
+    isReviewed: Boolean = false,
+    modifier: Modifier = Modifier,
+    onTrackOrder: () -> Unit,
+    onReorder: () -> Unit,
+    onCancel: () -> Unit,
+    onRateOrder: () -> Unit = {}
+) {
     var expanded by remember { mutableStateOf(false) }
-    val formattedDate = remember(order.timestamp) {
-        val sdf = SimpleDateFormat("MMM dd, yyyy • hh:mm a", Locale.getDefault())
-        sdf.format(Date(order.timestamp))
+    val normalizedStatus = order.status.uppercase(Locale.ROOT)
+    val canCancel = normalizedStatus in setOf("PLACED", "AWAITING_SELLER", "PENDING")
+    val isTerminal = normalizedStatus in setOf("DELIVERED", "CANCELLED", "REJECTED")
+    val canReview = normalizedStatus == "DELIVERED" && !isReviewed
+
+    val formattedDate = remember(order.placedAt, order.timestamp) {
+        if (!order.placedAt.isNullOrBlank()) {
+            order.placedAt.replace("T", " ").take(16)
+        } else if (order.timestamp > 0L) {
+            SimpleDateFormat("MMM dd, yyyy • hh:mm a", Locale.getDefault()).format(Date(order.timestamp))
+        } else {
+            "Recent order"
+        }
+    }
+
+    val statusColor = when (normalizedStatus) {
+        "DELIVERED" -> Color(0xFF00C851)
+        "CANCELLED", "REJECTED" -> Color(0xFFFF4444)
+        "OUT_FOR_DELIVERY", "PICKED_UP", "READY_FOR_PICKUP" -> MaterialTheme.colorScheme.primary
+        else -> Color(0xFF33B5E5)
     }
 
     AppCard(
@@ -194,11 +265,9 @@ fun HistoryItemRow(order: Order, modifier: Modifier = Modifier, onReorder: () ->
             .clickable { expanded = !expanded }
     ) {
         Column {
-            Row(
-                verticalAlignment = Alignment.CenterVertically
-            ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 AsyncImage(
-                    model = if (order.items.isNotEmpty() && order.items.first().imageUrl.isNotEmpty()) order.items.first().imageUrl else R.drawable.logo,
+                    model = order.items.firstOrNull()?.imageUrl?.takeIf { it.isNotBlank() } ?: R.drawable.logo,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
@@ -211,54 +280,79 @@ fun HistoryItemRow(order: Order, modifier: Modifier = Modifier, onReorder: () ->
                         .weight(1f)
                         .padding(horizontal = 16.dp)
                 ) {
-                    Text(order.items.firstOrNull()?.name ?: "Premium Order", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Color.White)
-                    Text(String.format("$%.2f", order.totalAmount), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
-                    Text(formattedDate, style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.5f))
+                    Text(
+                        text = order.restaurantName.ifBlank { order.items.firstOrNull()?.name ?: "Order" },
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White
+                    )
+                    Text(
+                        text = "${order.orderNumber.ifBlank { order.orderId.take(8) }} • ₹${String.format("%.2f", order.totalAmount)}",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Text(
+                        text = "$formattedDate • ${order.paymentMethod} (${order.paymentStatus.ifBlank { "PENDING" }})",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color.White.copy(alpha = 0.65f)
+                    )
                 }
 
                 Surface(
-                    color = when (order.status) {
-                        "Pending" -> Color(0xFF33B5E5).copy(alpha = 0.2f)
-                        "Cancelled" -> Color(0xFFFF4444).copy(alpha = 0.2f)
-                        "Delivered" -> Color(0xFF00C851).copy(alpha = 0.2f)
-                        else -> Color.White.copy(alpha = 0.1f)
-                    },
+                    color = statusColor.copy(alpha = 0.18f),
                     shape = RoundedCornerShape(8.dp)
                 ) {
                     Text(
-                        text = order.status,
+                        text = normalizedStatus.replace("_", " "),
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
-                        color = when (order.status) {
-                            "Pending" -> Color(0xFF33B5E5)
-                            "Cancelled" -> Color(0xFFFF4444)
-                            "Delivered" -> Color(0xFF00C851)
-                            else -> Color.White
-                        },
+                        color = statusColor,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                     )
                 }
             }
-            
+
             if (expanded) {
-                Column(modifier = Modifier.padding(top = 16.dp)) {
-                    HorizontalDivider(color = Color.White.copy(alpha = 0.05f))
-                    Spacer(Modifier.height(12.dp))
+                Column(modifier = Modifier.padding(top = 14.dp)) {
+                    HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
+                    Spacer(Modifier.height(10.dp))
                     order.items.forEach {
-                        Row(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("${it.name} x ${it.quantity}", color = Color.White.copy(alpha = 0.7f), style = MaterialTheme.typography.bodySmall)
-                            Text("$${String.format("%.2f", it.price * it.quantity)}", color = Color.White.copy(alpha = 0.7f), style = MaterialTheme.typography.bodySmall)
+                        Row(modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("${it.name} x ${it.quantity}", color = Color.White.copy(alpha = 0.75f), style = MaterialTheme.typography.bodySmall)
+                            Text("₹${String.format("%.2f", it.price * it.quantity)}", color = Color.White.copy(alpha = 0.75f), style = MaterialTheme.typography.bodySmall)
                         }
                     }
-                    
-                    Spacer(Modifier.height(16.dp))
-                    
-                    Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
-                        if (order.status == "Pending") {
-                            TextButton(onClick = onCancel) {
-                                Text("Cancel Order", color = Color.Red.copy(alpha = 0.8f))
+
+                    Spacer(Modifier.height(12.dp))
+
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        if (!isTerminal) {
+                            OutlinedButton(onClick = onTrackOrder) {
+                                Text("Track", color = MaterialTheme.colorScheme.primary)
                             }
-                        } else if (order.status != "Cancelled") {
+                        }
+                        if (canCancel) {
+                            TextButton(onClick = onCancel) {
+                                Text("Cancel", color = Color(0xFFFF6B6B))
+                            }
+                        }
+                        if (canReview) {
+                            OutlinedButton(onClick = onRateOrder) {
+                                Text("Rate Order", color = Color(0xFFFBBF24))
+                            }
+                        } else if (isReviewed) {
+                            Text(
+                                text = "Reviewed ★",
+                                color = Color(0xFF22C55E),
+                                style = MaterialTheme.typography.labelMedium,
+                                modifier = Modifier.align(Alignment.CenterVertically)
+                            )
+                        }
+                        if (normalizedStatus != "CANCELLED" && normalizedStatus != "REJECTED") {
                             AppButton(
                                 text = "Reorder",
                                 onClick = onReorder,
@@ -272,6 +366,71 @@ fun HistoryItemRow(order: Order, modifier: Modifier = Modifier, onReorder: () ->
     }
 }
 
+@Composable
+private fun OrderReviewDialog(
+    order: Order,
+    isSubmitting: Boolean,
+    onDismiss: () -> Unit,
+    onSubmit: (rating: Float, comment: String) -> Unit
+) {
+    var selectedStars by remember { mutableIntStateOf(5) }
+    var comment by remember { mutableStateOf("") }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                text = "Rate ${order.restaurantName.ifBlank { "Order" }}",
+                fontWeight = FontWeight.Bold
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("How was your meal and delivery?", color = Color.White.copy(alpha = 0.8f))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    (1..5).forEach { star ->
+                        IconButton(onClick = { selectedStars = star }) {
+                            Icon(
+                                imageVector = if (star <= selectedStars) Icons.Default.Star else Icons.Default.StarBorder,
+                                contentDescription = "$star star",
+                                tint = Color(0xFFFBBF24),
+                                modifier = Modifier.size(32.dp)
+                            )
+                        }
+                    }
+                }
+                OutlinedTextField(
+                    value = comment,
+                    onValueChange = { comment = it },
+                    label = { Text("Write a review (optional)") },
+                    minLines = 2,
+                    maxLines = 4,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = !isSubmitting,
+                onClick = { onSubmit(selectedStars.toFloat(), comment) }
+            ) {
+                Text("Submit Review", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel", color = Color.White)
+            }
+        },
+        containerColor = Color(0xFF1A1A2E),
+        titleContentColor = Color.White,
+        textContentColor = Color.White
+    )
+}
+
 @Preview
 @Composable
 fun HistoryScreenPreview() {
@@ -280,23 +439,28 @@ fun HistoryScreenPreview() {
             state = HistoryState(
                 orders = listOf(
                     Order(
-                        orderId = "1", 
-                        totalAmount = 45.0, 
-                        status = "Delivered", 
+                        orderId = "1",
+                        orderNumber = "ORD-1001",
+                        restaurantName = "Oracle Kitchen",
+                        totalAmount = 450.0,
+                        status = "DELIVERED",
                         timestamp = System.currentTimeMillis(),
-                        items = listOf(OrderItem(id = "1", name = "Golden Pasta", price = 22.5, quantity = 2))
+                        items = listOf(OrderItem(id = "1", name = "Golden Pasta", price = 225.0, quantity = 2))
                     ),
                     Order(
-                        orderId = "2", 
-                        totalAmount = 15.0, 
-                        status = "Pending", 
-                        timestamp = System.currentTimeMillis() - 86400000,
-                        items = listOf(OrderItem(id = "2", name = "Magic Drink", price = 7.5, quantity = 2))
+                        orderId = "2",
+                        orderNumber = "ORD-1002",
+                        restaurantName = "Mewar Spice",
+                        totalAmount = 150.0,
+                        status = "AWAITING_SELLER",
+                        timestamp = System.currentTimeMillis() - 3600_000,
+                        items = listOf(OrderItem(id = "2", name = "Masala Chai", price = 75.0, quantity = 2))
                     )
                 ),
                 isLoading = false
             ),
             onBack = {},
+            onTrackOrder = {},
             onEvent = {}
         )
     }

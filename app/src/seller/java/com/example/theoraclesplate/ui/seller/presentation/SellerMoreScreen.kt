@@ -7,24 +7,40 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.*
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.theoraclesplate.data.local.TokenManager
+import com.example.theoraclesplate.ui.seller.viewmodel.SellerDashboardState
 
 @Composable
 fun SellerMoreScreen(
     tokenManager: TokenManager,
+    dashboardState: SellerDashboardState,
     onNavigateToProfile: () -> Unit,
     onNavigateToAnalytics: () -> Unit,
+    onNavigateToRestaurants: () -> Unit,
+    onNavigateToEarnings: () -> Unit,
+    onNavigateToSupport: () -> Unit,
     onLogout: () -> Unit
 ) {
+    var infoDialogTitle by remember { mutableStateOf<String?>(null) }
+    var infoDialogBody by remember { mutableStateOf("") }
+
+    val sellerName = dashboardState.sellerName.ifBlank { tokenManager.getUserName() ?: "Seller Partner" }
+    val sellerIdDisplay = dashboardState.sellerId.takeIf { it.isNotBlank() }?.take(8) ?: "Partner"
+    val restaurantLabel = dashboardState.selectedRestaurant?.let {
+        "${it.name} (${it.city})"
+    } ?: "No restaurant selected"
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -41,7 +57,6 @@ fun SellerMoreScreen(
 
         Spacer(modifier = Modifier.height(20.dp))
 
-        // Profile Quick Card
         Card(
             modifier = Modifier
                 .fillMaxWidth()
@@ -56,8 +71,8 @@ fun SellerMoreScreen(
                 Icon(Icons.Default.Person, contentDescription = "Profile", tint = Color(0xFFF97316), modifier = Modifier.size(32.dp))
                 Spacer(modifier = Modifier.width(16.dp))
                 Column {
-                    Text("Aditya Mishra", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Color.White)
-                    Text("Seller ID: SEL-90182 • Italian Bistro", fontSize = 12.sp, color = Color.White.copy(alpha = 0.6f))
+                    Text(sellerName, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Color.White)
+                    Text("ID: $sellerIdDisplay • $restaurantLabel", fontSize = 12.sp, color = Color.White.copy(alpha = 0.7f))
                 }
             }
         }
@@ -67,17 +82,35 @@ fun SellerMoreScreen(
         Text("BUSINESS MANAGEMENT", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF64748B))
         Spacer(modifier = Modifier.height(10.dp))
 
-        MoreOptionRow(Icons.Default.Analytics, "Business Analytics", "View sales graphs & top dishes", onNavigateToAnalytics)
-        MoreOptionRow(Icons.Default.Storefront, "My Restaurants", "Switch & manage branch outlets") {}
-        MoreOptionRow(Icons.Default.AccountBalance, "Bank & Settlement Details", "HDFC Bank •••• 8912") {}
+        MoreOptionRow(Icons.Default.Analytics, "Business Analytics", "View sales breakdowns & top dishes", onNavigateToAnalytics)
+        MoreOptionRow(
+            Icons.Default.Storefront,
+            "My Restaurants (${dashboardState.availableRestaurants.size})",
+            "Switch outlets or register a new restaurant",
+            onNavigateToRestaurants
+        )
+        MoreOptionRow(
+            Icons.Default.AccountBalance,
+            "Earnings & Settlements",
+            "Pending settlement: ₹${String.format("%.2f", dashboardState.pendingSettlement)}",
+            onNavigateToEarnings
+        )
 
         Spacer(modifier = Modifier.height(20.dp))
 
         Text("SUPPORT & LEGAL", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF64748B))
         Spacer(modifier = Modifier.height(10.dp))
 
-        MoreOptionRow(Icons.Default.HelpCenter, "Help & Partner Support", "24/7 Seller Help Desk") {}
-        MoreOptionRow(Icons.Default.Policy, "Terms & Privacy Policy", "Platform guidelines & agreements") {}
+        MoreOptionRow(
+            Icons.AutoMirrored.Filled.HelpCenter,
+            "Help & Partner Support",
+            "Submit & track support tickets",
+            onNavigateToSupport
+        )
+        MoreOptionRow(Icons.Default.Policy, "Terms & Platform Commission", "Marketplace guidelines & fee policy") {
+            infoDialogTitle = "Platform Policy"
+            infoDialogBody = "Restaurants must be approved by an administrator before going online. Platform commission and COD settlements are tracked per completed order in the Earnings tab."
+        }
 
         Spacer(modifier = Modifier.height(24.dp))
 
@@ -97,11 +130,24 @@ fun SellerMoreScreen(
             Text("LOGOUT SELLER ACCOUNT", fontWeight = FontWeight.Bold)
         }
     }
+
+    if (infoDialogTitle != null) {
+        AlertDialog(
+            onDismissRequest = { infoDialogTitle = null },
+            title = { Text(infoDialogTitle ?: "") },
+            text = { Text(infoDialogBody) },
+            confirmButton = {
+                TextButton(onClick = { infoDialogTitle = null }) {
+                    Text("Close")
+                }
+            }
+        )
+    }
 }
 
 @Composable
 fun MoreOptionRow(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    icon: ImageVector,
     title: String,
     subtitle: String,
     onClick: () -> Unit

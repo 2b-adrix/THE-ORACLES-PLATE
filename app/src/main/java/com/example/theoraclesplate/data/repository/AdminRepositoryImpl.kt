@@ -10,28 +10,29 @@ import kotlinx.coroutines.flow.flow
 import javax.inject.Inject
 
 class AdminRepositoryImpl @Inject constructor(
+    private val platformV1Repository: PlatformV1Repository,
     private val api: OracleApiService
 ) : AdminRepository {
 
     override fun getPendingSellers(): Flow<Result<List<User>>> = flow {
         try {
-            emit(Result.success(api.getPendingSellers()))
+            emit(Result.success(platformV1Repository.adminListUsers(role = "SELLER", status = "PENDING")))
         } catch (e: Exception) {
             emit(Result.failure(e))
         }
     }
 
     override suspend fun approveSeller(userId: String) {
-        api.approveSeller(userId)
+        platformV1Repository.adminApproveRole(userId, "SELLER")
     }
 
     override suspend fun declineSeller(userId: String) {
-        api.declineSeller(userId)
+        platformV1Repository.adminRejectRole(userId, "SELLER")
     }
 
     override fun getAllUsers(): Flow<Result<List<User>>> = flow {
         try {
-            emit(Result.success(api.getAllUsers()))
+            emit(Result.success(platformV1Repository.adminListUsers()))
         } catch (e: Exception) {
             emit(Result.failure(e))
         }
@@ -39,7 +40,7 @@ class AdminRepositoryImpl @Inject constructor(
 
     override fun getAllOrders(): Flow<Result<List<Order>>> = flow {
         try {
-            emit(Result.success(api.getAllOrders()))
+            emit(Result.success(platformV1Repository.adminListOrders()))
         } catch (e: Exception) {
             emit(Result.failure(e))
         }
@@ -47,7 +48,20 @@ class AdminRepositoryImpl @Inject constructor(
 
     override fun getAnalyticsData(): Flow<Result<Map<String, Any>>> = flow {
         try {
-            emit(Result.success(api.getAnalytics()))
+            val users = platformV1Repository.adminListUsers()
+            val orders = platformV1Repository.adminListOrders()
+            val restaurants = platformV1Repository.adminListRestaurants()
+            val totalRevenue = orders.filter { it.status == "DELIVERED" }.sumOf { it.totalAmount }
+            emit(
+                Result.success(
+                    mapOf(
+                        "totalUsers" to users.size,
+                        "totalOrders" to orders.size,
+                        "totalRestaurants" to restaurants.size,
+                        "totalRevenue" to totalRevenue
+                    )
+                )
+            )
         } catch (e: Exception) {
             emit(Result.failure(e))
         }
@@ -55,7 +69,7 @@ class AdminRepositoryImpl @Inject constructor(
 
     override fun getDeliveryUsers(): Flow<Result<List<User>>> = flow {
         try {
-            emit(Result.success(api.getDeliveryUsers()))
+            emit(Result.success(platformV1Repository.adminListUsers(role = "DELIVERY")))
         } catch (e: Exception) {
             emit(Result.failure(e))
         }
@@ -63,15 +77,15 @@ class AdminRepositoryImpl @Inject constructor(
 
     override fun getAllMenuItems(): Flow<Result<List<Pair<String, FoodItem>>>> = flow {
         try {
-            val items = api.getAllMenuItems()
-            emit(Result.success(items.map { it.sellerId to it }))
+            val items = platformV1Repository.searchMenu()
+            emit(Result.success(items.map { (it.restaurantName.ifBlank { it.restaurantId }) to it }))
         } catch (e: Exception) {
             emit(Result.failure(e))
         }
     }
 
     override suspend fun deleteOrder(orderId: String) {
-        api.deleteOrder(orderId)
+        platformV1Repository.adminCancelOrder(orderId, "Cancelled by administrator")
     }
 
     override suspend fun deleteUser(userId: String) {
@@ -79,10 +93,10 @@ class AdminRepositoryImpl @Inject constructor(
     }
 
     override suspend fun deleteMenuItem(sellerId: String, menuItemId: String) {
-        api.deleteMenuItem(menuItemId)
+        platformV1Repository.deleteSellerMenuItem(menuItemId)
     }
 
     override suspend fun updateUserRole(userId: String, role: String) {
-        api.updateUserRole(userId, mapOf("role" to role))
+        platformV1Repository.adminApproveRole(userId, role.uppercase())
     }
 }

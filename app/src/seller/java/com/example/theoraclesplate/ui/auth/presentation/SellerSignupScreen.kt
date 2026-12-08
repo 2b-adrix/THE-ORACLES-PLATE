@@ -63,15 +63,21 @@ fun SellerSignupScreen(navController: NavController, viewModel: SellerAuthViewMo
             when (event) {
                 is SellerAuthViewModel.UiEvent.AuthSuccess -> {
                     navController.navigate("seller_dashboard") {
-                        popUpTo("start") { inclusive = true }
+                        popUpTo("seller_login") { inclusive = true }
+                    }
+                }
+                is SellerAuthViewModel.UiEvent.PendingApproval -> {
+                    Toast.makeText(context, event.message, Toast.LENGTH_LONG).show()
+                    navController.navigate("seller_login") {
+                        popUpTo("seller_signup") { inclusive = true }
                     }
                 }
                 is SellerAuthViewModel.UiEvent.ShowSnackbar -> {
                     Toast.makeText(context, event.message, Toast.LENGTH_SHORT).show()
                 }
                 is SellerAuthViewModel.UiEvent.LogoutSuccess -> {
-                    navController.navigate("login") {
-                        popUpTo("start") { inclusive = true }
+                    navController.navigate("seller_login") {
+                        popUpTo("seller_login") { inclusive = true }
                     }
                 }
             }

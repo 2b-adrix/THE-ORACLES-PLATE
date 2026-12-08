@@ -4,25 +4,23 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AddAPhoto
-import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -40,29 +38,19 @@ import kotlinx.coroutines.launch
 fun AddMenuItemScreen(navController: NavController, viewModel: SellerMenuViewModel = hiltViewModel()) {
     val state = viewModel.state.value
     var imageUri by remember { mutableStateOf<Uri?>(null) }
-    val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
     val launcher = rememberLauncherForActivityResult(contract = ActivityResultContracts.PickVisualMedia()) { uri: Uri? ->
         imageUri = uri
     }
-    val alpha = remember { Animatable(0f) }
-
-    LaunchedEffect(key1 = true) {
-        alpha.animateTo(1f, animationSpec = tween(500))
-    }
 
     LaunchedEffect(key1 = true) {
         viewModel.eventFlow.collectLatest { event ->
             when (event) {
-                is SellerMenuViewModel.UiEvent.NavigateUp -> {
-                    navController.popBackStack()
-                }
-                is SellerMenuViewModel.UiEvent.ShowSnackbar -> {
-                    scope.launch {
-                        snackbarHostState.showSnackbar(event.message)
-                    }
+                is SellerMenuViewModel.UiEvent.NavigateUp -> navController.popBackStack()
+                is SellerMenuViewModel.UiEvent.ShowSnackbar -> scope.launch {
+                    snackbarHostState.showSnackbar(event.message)
                 }
             }
         }
@@ -71,30 +59,30 @@ fun AddMenuItemScreen(navController: NavController, viewModel: SellerMenuViewMod
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Add a New Dish") },
+                title = { Text("Add a New Dish", color = Color.White) },
                 navigationIcon = {
                     IconButton(onClick = { navController.popBackStack() }) {
-                        Icon(Icons.Default.ArrowBack, contentDescription = "Back")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Color.White)
                     }
-                }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color(0xFF1A1A2E))
             )
         },
         snackbarHost = { SnackbarHost(snackbarHostState) },
-        containerColor = Color(0xFF1A1A2E) // Consistent background color
+        containerColor = Color(0xFF1A1A2E)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(it)
                 .padding(16.dp)
-                .alpha(alpha.value)
+                .verticalScroll(rememberScrollState())
         ) {
-
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(12.dp))
 
             Box(
                 modifier = Modifier
-                    .size(150.dp)
+                    .size(130.dp)
                     .clip(CircleShape)
                     .background(Color.White.copy(alpha = 0.1f))
                     .align(Alignment.CenterHorizontally)
@@ -102,7 +90,7 @@ fun AddMenuItemScreen(navController: NavController, viewModel: SellerMenuViewMod
                 contentAlignment = Alignment.Center
             ) {
                 if (imageUri == null) {
-                    Icon(Icons.Default.AddAPhoto, contentDescription = "Add Photo", tint = Color.White.copy(alpha = 0.7f), modifier = Modifier.size(50.dp))
+                    Icon(Icons.Default.AddAPhoto, contentDescription = "Add Photo", tint = Color.White.copy(alpha = 0.7f), modifier = Modifier.size(44.dp))
                 } else {
                     AsyncImage(
                         model = imageUri,
@@ -112,7 +100,8 @@ fun AddMenuItemScreen(navController: NavController, viewModel: SellerMenuViewMod
                     )
                 }
             }
-            Spacer(modifier = Modifier.height(32.dp))
+
+            Spacer(modifier = Modifier.height(24.dp))
 
             val textFieldColors = OutlinedTextFieldDefaults.colors(
                 focusedBorderColor = StartColor,
@@ -120,7 +109,7 @@ fun AddMenuItemScreen(navController: NavController, viewModel: SellerMenuViewMod
                 focusedLabelColor = Color.White,
                 unfocusedLabelColor = Color.White.copy(alpha = 0.5f),
                 cursorColor = StartColor,
-                focusedTextColor = Color.White, 
+                focusedTextColor = Color.White,
                 unfocusedTextColor = Color.White
             )
 
@@ -131,31 +120,50 @@ fun AddMenuItemScreen(navController: NavController, viewModel: SellerMenuViewMod
                 modifier = Modifier.fillMaxWidth(),
                 colors = textFieldColors
             )
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(14.dp))
             OutlinedTextField(
                 value = state.description,
                 onValueChange = { viewModel.onEvent(SellerMenuEvent.EnteredDescription(it)) },
                 label = { Text("Description") },
                 modifier = Modifier.fillMaxWidth(),
-                maxLines = 4,
+                maxLines = 3,
                 colors = textFieldColors
             )
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(14.dp))
             OutlinedTextField(
                 value = state.price,
                 onValueChange = { viewModel.onEvent(SellerMenuEvent.EnteredPrice(it)) },
-                label = { Text("Price") },
+                label = { Text("Price (₹)") },
                 modifier = Modifier.fillMaxWidth(),
                 colors = textFieldColors
             )
-            Spacer(modifier = Modifier.weight(1f))
+            Spacer(modifier = Modifier.height(14.dp))
+            OutlinedTextField(
+                value = state.category,
+                onValueChange = { viewModel.onEvent(SellerMenuEvent.EnteredCategory(it)) },
+                label = { Text("Category (e.g. Mains, Starters, Beverages)") },
+                modifier = Modifier.fillMaxWidth(),
+                colors = textFieldColors
+            )
+            Spacer(modifier = Modifier.height(14.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Vegetarian Dish", color = Color.White, fontSize = 15.sp)
+                Switch(
+                    checked = state.isVeg,
+                    onCheckedChange = { viewModel.onEvent(SellerMenuEvent.VegChanged(it)) }
+                )
+            }
+
+            Spacer(modifier = Modifier.height(24.dp))
             Button(
-                onClick = { 
-                    viewModel.onEvent(SellerMenuEvent.AddMenuItem(imageUri?.toString()))
-                 },
+                onClick = { viewModel.onEvent(SellerMenuEvent.AddMenuItem(imageUri?.toString())) },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(56.dp),
+                    .height(54.dp),
                 enabled = !state.isAddingItem,
                 colors = ButtonDefaults.buttonColors(containerColor = StartColor),
                 shape = RoundedCornerShape(12.dp)
@@ -163,7 +171,7 @@ fun AddMenuItemScreen(navController: NavController, viewModel: SellerMenuViewMod
                 if (state.isAddingItem) {
                     CircularProgressIndicator(color = Color.White)
                 } else {
-                    Text("Add Dish", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Color.Black)
+                    Text("Add Dish", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color.Black)
                 }
             }
         }

@@ -1,49 +1,50 @@
 package com.example.theoraclesplate.data.repository
 
-import com.example.theoraclesplate.data.local.TokenManager
-import com.example.theoraclesplate.data.remote.OracleApiService
 import com.example.theoraclesplate.domain.repository.DeliveryRepository
+import com.example.theoraclesplate.model.DeliveryAssignmentDto
 import com.example.theoraclesplate.model.Order
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import javax.inject.Inject
 
 class DeliveryRepositoryImpl @Inject constructor(
-    private val api: OracleApiService,
-    private val tokenManager: TokenManager
+    private val platformV1Repository: PlatformV1Repository
 ) : DeliveryRepository {
 
     override fun getReadyForPickupOrders(): Flow<List<Order>> = flow {
-        try {
-            emit(api.getOrdersByStatus("Ready for Pickup"))
-        } catch (e: Exception) {
-            emit(emptyList())
-        }
+        emit(platformV1Repository.getDeliveryOffers().map { it.toOrder() })
     }
 
     override fun getOutForDeliveryOrders(): Flow<List<Order>> = flow {
-        try {
-            val driverId = tokenManager.getUserId() ?: return@flow
-            emit(api.getOrdersByDriver(driverId).filter { it.status == "Out for Delivery" })
-        } catch (e: Exception) {
-            emit(emptyList())
-        }
+        emit(platformV1Repository.getActiveAssignments().map { it.toOrder() })
     }
 
     override fun getDeliveredOrders(): Flow<List<Order>> = flow {
-        try {
-            val driverId = tokenManager.getUserId() ?: return@flow
-            emit(api.getOrdersByDriver(driverId).filter { it.status == "Delivered" })
-        } catch (e: Exception) {
-            emit(emptyList())
-        }
+        emit(platformV1Repository.getAssignmentHistory().map { it.toOrder() })
     }
 
     override suspend fun acceptOrder(order: Order) {
-        val driverId = tokenManager.getUserId() ?: return
-        api.updateOrderStatus(
-            order.orderId,
-            mapOf("status" to "Out for Delivery", "deliveryPersonId" to driverId)
-        )
+        val targetAssignmentId = platformV1Repository.getDeliveryOffers()
+            .firstOrNull { it.orderId == order.orderId || it.id == order.orderId }
+            ?.id
+            ?: order.orderId
+        platformV1Repository.acceptAssignment(targetAssignmentId)
     }
+
+    private fun DeliveryAssignmentDto.toOrder(): Order = Order(
+        orderId = orderId,
+        orderNumber = orderNumber.orEmpty(),
+        restaurantId = restaurantId,
+        restaurantName = restaurantName,
+        userName = buyerName,
+        items = items,
+        totalAmount = orderTotal,
+        address = deliveryAddress,
+        deliveryLat = deliveryLat,
+        deliveryLng = deliveryLng,
+        pickupLat = pickupLat,
+        pickupLng = pickupLng,
+        status = orderStatus.ifBlank { status },
+        paymentMethod = paymentMethod
+    )
 }

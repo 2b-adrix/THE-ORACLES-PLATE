@@ -67,7 +67,13 @@ fun DeliverySignupScreen(navController: NavController, viewModel: DeliveryAuthVi
             when (event) {
                 is DeliveryAuthViewModel.UiEvent.AuthSuccess -> {
                     navController.navigate("delivery_dashboard") {
-                        popUpTo("start") { inclusive = true }
+                        popUpTo("delivery_login") { inclusive = true }
+                    }
+                }
+                is DeliveryAuthViewModel.UiEvent.PendingApproval -> {
+                    Toast.makeText(context, event.message, Toast.LENGTH_LONG).show()
+                    navController.navigate("delivery_login") {
+                        popUpTo("delivery_signup") { inclusive = true }
                     }
                 }
                 is DeliveryAuthViewModel.UiEvent.ShowSnackbar -> {

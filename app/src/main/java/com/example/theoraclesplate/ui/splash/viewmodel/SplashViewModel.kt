@@ -2,6 +2,7 @@ package com.example.theoraclesplate.ui.splash.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.theoraclesplate.BuildConfig
 import com.example.theoraclesplate.data.local.TokenManager
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -17,18 +18,26 @@ class SplashViewModel @Inject constructor(
     private val _navigationRoute = MutableStateFlow<String?>(null)
     val navigationRoute = _navigationRoute.asStateFlow()
 
-    fun checkUserStatus() {
+    fun checkUserStatus(flavor: String = BuildConfig.FLAVOR) {
         viewModelScope.launch {
-            if (tokenManager.isLoggedIn()) {
-                // Navigate to appropriate dashboard based on role
-                when (tokenManager.getUserRole()) {
-                    "admin"    -> _navigationRoute.value = "admin_dashboard"
-                    "seller"   -> _navigationRoute.value = "seller_dashboard"
-                    "delivery" -> _navigationRoute.value = "delivery_dashboard"
-                    else       -> _navigationRoute.value = "home"
+            val loggedIn = tokenManager.isLoggedIn()
+            if (loggedIn && tokenManager.hasRoleForFlavor(flavor)) {
+                _navigationRoute.value = when (flavor) {
+                    "admin" -> "admin_dashboard"
+                    "seller" -> "seller_dashboard"
+                    "delivery" -> "delivery_dashboard"
+                    else -> "home"
                 }
             } else {
-                _navigationRoute.value = "start"
+                if (loggedIn) {
+                    tokenManager.clearAll()
+                }
+                _navigationRoute.value = when (flavor) {
+                    "admin" -> "admin_login"
+                    "seller" -> "seller_login"
+                    "delivery" -> "delivery_login"
+                    else -> "login_screen"
+                }
             }
         }
     }

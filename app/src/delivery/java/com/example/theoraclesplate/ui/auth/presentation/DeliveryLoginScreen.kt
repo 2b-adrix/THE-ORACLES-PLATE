@@ -62,6 +62,10 @@ fun DeliveryLoginScreen(navController: NavController, viewModel: DeliveryAuthVie
                     }
                 }
 
+                is DeliveryAuthViewModel.UiEvent.PendingApproval -> {
+                    Toast.makeText(context, event.message, Toast.LENGTH_LONG).show()
+                }
+
                 is DeliveryAuthViewModel.UiEvent.ShowSnackbar -> {
                     Toast.makeText(context, event.message, Toast.LENGTH_SHORT).show()
                 }

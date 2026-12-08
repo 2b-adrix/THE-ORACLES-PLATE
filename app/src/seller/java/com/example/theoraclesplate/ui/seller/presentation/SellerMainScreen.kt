@@ -33,6 +33,7 @@ fun SellerMainScreen(
     onNavigateToOrderDetails: (String) -> Unit,
     onNavigateToProfile: () -> Unit,
     onNavigateToAnalytics: () -> Unit,
+    onNavigateToSupport: () -> Unit,
     onLogout: () -> Unit,
     dashboardViewModel: SellerDashboardViewModel = hiltViewModel(),
     menuViewModel: SellerMenuViewModel = hiltViewModel()
@@ -93,12 +94,19 @@ fun SellerMainScreen(
                 SellerBottomTab.Earnings -> SellerEarningsScreen(
                     viewModel = dashboardViewModel
                 )
-                SellerBottomTab.More -> SellerMoreScreen(
-                    tokenManager = tokenManager,
-                    onNavigateToProfile = onNavigateToProfile,
-                    onNavigateToAnalytics = onNavigateToAnalytics,
-                    onLogout = onLogout
-                )
+                SellerBottomTab.More -> {
+                    val dashboardState by dashboardViewModel.state.collectAsState()
+                    SellerMoreScreen(
+                        tokenManager = tokenManager,
+                        dashboardState = dashboardState,
+                        onNavigateToProfile = onNavigateToProfile,
+                        onNavigateToAnalytics = onNavigateToAnalytics,
+                        onNavigateToRestaurants = { selectedTab = SellerBottomTab.Home },
+                        onNavigateToEarnings = { selectedTab = SellerBottomTab.Earnings },
+                        onNavigateToSupport = onNavigateToSupport,
+                        onLogout = onLogout
+                    )
+                }
             }
         }
     }

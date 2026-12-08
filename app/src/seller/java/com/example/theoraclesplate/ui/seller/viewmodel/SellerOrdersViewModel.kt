@@ -2,50 +2,15 @@ package com.example.theoraclesplate.ui.seller.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.theoraclesplate.domain.use_case.OrderUseCases
-import com.example.theoraclesplate.domain.use_case.AuthUseCases
+import com.example.theoraclesplate.data.local.TokenManager
+import com.example.theoraclesplate.data.repository.PlatformV1Repository
 import com.example.theoraclesplate.model.Order
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import java.util.Locale
 import javax.inject.Inject
-
-@HiltViewModel
-class SellerOrdersViewModel @Inject constructor(
-    private val orderUseCases: OrderUseCases,
-    private val authUseCases: AuthUseCases
-) : ViewModel() {
-
-    private val _state = MutableStateFlow(SellerOrdersState())
-    val state = _state.asStateFlow()
-
-    init {
-        getOrders()
-    }
-
-    private fun getOrders() {
-        viewModelScope.launch {
-            val sellerId = authUseCases.getCurrentUser()
-            if (sellerId != null) {
-                orderUseCases.getOrdersForSeller(sellerId).collectLatest { orders ->
-                    _state.value = _state.value.copy(orders = orders)
-                }
-            }
-        }
-    }
-
-    fun onEvent(event: SellerOrdersEvent) {
-        viewModelScope.launch {
-            when (event) {
-                is SellerOrdersEvent.UpdateOrderStatus -> {
-                    orderUseCases.updateOrderStatus(event.orderId, event.newStatus)
-                }
-            }
-        }
-    }
-}
 
 data class SellerOrdersState(
     val orders: List<Order> = emptyList(),
@@ -55,4 +20,54 @@ data class SellerOrdersState(
 
 sealed class SellerOrdersEvent {
     data class UpdateOrderStatus(val orderId: String, val newStatus: String) : SellerOrdersEvent()
+    object Refresh : SellerOrdersEvent()
+}
+
+@HiltViewModel
+class SellerOrdersViewModel @Inject constructor(
+    private val platformV1Repository: PlatformV1Repository,
+    private val tokenManager: TokenManager
+) : ViewModel() {
+
+    private val _state = MutableStateFlow(SellerOrdersState())
+    val state = _state.asStateFlow()
+
+    init {
+        getOrders()
+    }
+
+    fun getOrders() {
+        viewModelScope.launch {
+            _state.value = _state.value.copy(isLoading = true, error = null)
+            try {
+                val orders = platformV1Repository.getSellerOrders(
+                    restaurantId = tokenManager.getSelectedRestaurantId()
+                )
+                _state.value = _state.value.copy(orders = orders, isLoading = false)
+            } catch (e: Exception) {
+                _state.value = _state.value.copy(isLoading = false, error = e.message)
+            }
+        }
+    }
+
+    fun onEvent(event: SellerOrdersEvent) {
+        when (event) {
+            is SellerOrdersEvent.Refresh -> getOrders()
+            is SellerOrdersEvent.UpdateOrderStatus -> {
+                viewModelScope.launch {
+                    try {
+                        when (event.newStatus.trim().uppercase(Locale.ROOT).replace(" ", "_")) {
+                            "ACCEPTED" -> platformV1Repository.sellerAcceptOrder(event.orderId)
+                            "PREPARING" -> platformV1Repository.sellerMarkPreparing(event.orderId)
+                            "READY", "READY_FOR_PICKUP" -> platformV1Repository.sellerMarkReady(event.orderId)
+                            "REJECTED", "CANCELLED" -> platformV1Repository.sellerRejectOrder(event.orderId, "Rejected by seller")
+                        }
+                        getOrders()
+                    } catch (e: Exception) {
+                        _state.value = _state.value.copy(error = e.message)
+                    }
+                }
+            }
+        }
+    }
 }

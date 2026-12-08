@@ -8,6 +8,7 @@ import com.example.theoraclesplate.domain.use_case.AuthUseCases
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -42,14 +43,10 @@ class LoginViewModel @Inject constructor(
                     try {
                         val authResult = authUseCases.loginUser(state.value.email, state.value.password)
                         val userId = authResult.toString()
-                        if (userId != null) {
-                            val role = authUseCases.getUserRole(userId) ?: "buyer"
-                            _eventFlow.emit(UiEvent.LoginSuccess(role))
-                        } else {
-                            _eventFlow.emit(UiEvent.ShowSnackbar("Could not get user ID"))
-                        }
+                        val role = authUseCases.getUserRole(userId) ?: "buyer"
+                        _eventFlow.emit(UiEvent.LoginSuccess(role))
                     } catch (e: Exception) {
-                        _eventFlow.emit(UiEvent.ShowSnackbar(e.message ?: "Unknown error"))
+                        _eventFlow.emit(UiEvent.ShowSnackbar(e.message ?: "Login failed"))
                     } finally {
                         _state.value = state.value.copy(isLoading = false)
                     }
@@ -59,13 +56,17 @@ class LoginViewModel @Inject constructor(
                 viewModelScope.launch {
                     _state.value = state.value.copy(isLoading = true)
                     try {
-                        authUseCases.loginWithGoogle(event.idToken)
-                        val userId = authUseCases.getCurrentUser()
-                        if (userId != null) {
-                            val role = authUseCases.getUserRole(userId) ?: "buyer"
-                            _eventFlow.emit(UiEvent.LoginSuccess(role))
-                        } else {
-                            _eventFlow.emit(UiEvent.ShowSnackbar("Could not get user ID"))
+                        val result = authUseCases.loginWithGoogle(event.idToken).first()
+                        result.onSuccess {
+                            val userId = authUseCases.getCurrentUser()
+                            if (userId != null) {
+                                val role = authUseCases.getUserRole(userId) ?: "buyer"
+                                _eventFlow.emit(UiEvent.LoginSuccess(role))
+                            } else {
+                                _eventFlow.emit(UiEvent.ShowSnackbar("Could not get user ID"))
+                            }
+                        }.onFailure { err ->
+                            _eventFlow.emit(UiEvent.ShowSnackbar(err.message ?: "Google Sign-In failed"))
                         }
                     } catch (e: Exception) {
                         _eventFlow.emit(UiEvent.ShowSnackbar(e.message ?: "Unknown error"))
@@ -78,8 +79,17 @@ class LoginViewModel @Inject constructor(
                 viewModelScope.launch {
                     _state.value = state.value.copy(isLoading = true)
                     try {
-                        authUseCases.signupUser(state.value.email, state.value.password, state.value.name, state.value.role)
-                        _eventFlow.emit(UiEvent.SignupSuccess)
+                        val result = authUseCases.signupUser(
+                            state.value.email,
+                            state.value.password,
+                            state.value.name,
+                            "buyer"
+                        ).first()
+                        result.onSuccess {
+                            _eventFlow.emit(UiEvent.SignupSuccess)
+                        }.onFailure { err ->
+                            _eventFlow.emit(UiEvent.ShowSnackbar(err.message ?: "Signup failed"))
+                        }
                     } catch (e: Exception) {
                         _eventFlow.emit(UiEvent.ShowSnackbar(e.message ?: "Unknown error"))
                     } finally {

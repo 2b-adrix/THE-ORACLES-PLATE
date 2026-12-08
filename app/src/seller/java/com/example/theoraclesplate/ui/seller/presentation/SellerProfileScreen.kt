@@ -19,9 +19,11 @@ import com.example.theoraclesplate.ui.theme.THEORACLESPLATETheme
 
 
 @Composable
-fun SellerProfileScreen(navController: NavController) {
-    val context = LocalContext.current
-    val tokenManager = remember { com.example.theoraclesplate.data.local.TokenManager(context) }
+fun SellerProfileScreen(
+    navController: NavController,
+    sessionViewModel: com.example.theoraclesplate.ui.auth.viewmodel.SessionViewModel = androidx.hilt.navigation.compose.hiltViewModel()
+) {
+    val tokenManager = sessionViewModel.tokenManager
     val userName = tokenManager.getUserName() ?: "Unknown"
     val userEmail = tokenManager.getUserEmail() ?: "Unknown"
 

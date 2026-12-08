@@ -20,9 +20,17 @@
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
 
-# Keep all data classes
+# Keep all data classes & annotations for Retrofit / Gson / WebSocket
+-keepattributes Signature,InnerClasses,EnclosingMethod,RuntimeVisibleAnnotations,RuntimeVisibleParameterAnnotations
+-keep class com.example.theoraclesplate.model.** { *; }
+-keep class com.example.theoraclesplate.data.realtime.** { *; }
 -keep class * extends kotlin.coroutines.jvm.internal.SuspendLambda
 -keep class kotlin.Metadata { *; }
+
+# Keep WebView JavascriptInterface methods (Razorpay Checkout bridge)
+-keepclassmembers class * {
+    @android.webkit.JavascriptInterface <methods>;
+}
 
 # Hilt
 -keep class * extends androidx.lifecycle.ViewModel

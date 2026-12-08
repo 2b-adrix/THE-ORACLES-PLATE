@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.*
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -73,9 +74,10 @@ fun ProfileScreen(
 
             ProfileMenuItem(Icons.Default.Edit, "Edit Profile") { navController.navigate("edit_profile") }
             ProfileMenuItem(Icons.Default.History, "Order History") { navController.navigate("history") }
-            ProfileMenuItem(Icons.Default.ExitToApp, "Logout") {
+            ProfileMenuItem(Icons.Default.SupportAgent, "Help & Support") { navController.navigate("support_tickets") }
+            ProfileMenuItem(Icons.AutoMirrored.Filled.ExitToApp, "Logout") {
                 viewModel.logout()
-                navController.navigate("start") {
+                navController.navigate("login_screen") {
                     popUpTo("home") { inclusive = true }
                 }
             }

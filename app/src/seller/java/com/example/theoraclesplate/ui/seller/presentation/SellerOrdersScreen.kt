@@ -2,12 +2,13 @@ package com.example.theoraclesplate.ui.seller.presentation
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Fastfood
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material3.*
@@ -20,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.theoraclesplate.model.Order
 import com.example.theoraclesplate.ui.seller.viewmodel.SellerDashboardViewModel
+import java.util.Locale
 
 @Composable
 fun SellerOrdersScreen(
@@ -28,6 +30,10 @@ fun SellerOrdersScreen(
 ) {
     val state by viewModel.state.collectAsState()
     var selectedFilter by remember { mutableStateOf("New") }
+
+    LaunchedEffect(Unit) {
+        viewModel.loadSellerDashboard()
+    }
 
     val filteredOrders = when (selectedFilter) {
         "New" -> state.incomingOrders
@@ -50,11 +56,12 @@ fun SellerOrdersScreen(
             color = Color(0xFF172033)
         )
 
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(14.dp))
 
-        // ─── Status Filter Chips ─────────────────────────────────────────────
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             listOf("New", "Preparing", "Ready", "Completed", "All").forEach { filter ->
@@ -71,31 +78,25 @@ fun SellerOrdersScreen(
             }
         }
 
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(14.dp))
 
         if (filteredOrders.isEmpty()) {
             Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(32.dp),
+                modifier = Modifier.fillMaxSize().padding(32.dp),
                 contentAlignment = Alignment.Center
             ) {
-                Text(
-                    text = "No $selectedFilter orders found.",
-                    color = Color(0xFF64748B)
-                )
+                Text(text = "No $selectedFilter orders found.", color = Color(0xFF64748B))
             }
         } else {
-            LazyColumn(
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 items(filteredOrders) { order ->
                     SellerOrderCardItem(
                         order = order,
                         onViewDetails = { onNavigateToOrderDetails(order.orderId) },
-                        onUpdateStatus = { nextStatus ->
-                            viewModel.updateOrderStatus(order.orderId, nextStatus)
-                        }
+                        onAccept = { viewModel.acceptOrder(order.orderId) },
+                        onMarkPreparing = { viewModel.markPreparing(order.orderId) },
+                        onMarkReady = { viewModel.markReady(order.orderId) },
+                        onReject = { viewModel.rejectOrder(order.orderId, "Rejected by restaurant") }
                     )
                 }
             }
@@ -107,13 +108,17 @@ fun SellerOrdersScreen(
 fun SellerOrderCardItem(
     order: Order,
     onViewDetails: () -> Unit,
-    onUpdateStatus: (String) -> Unit
+    onAccept: () -> Unit,
+    onMarkPreparing: () -> Unit,
+    onMarkReady: () -> Unit,
+    onReject: () -> Unit
 ) {
-    val statusColor = when (order.status) {
-        "Pending", "Assigned", "New" -> Color(0xFFF97316)
-        "Preparing", "Accepted" -> Color(0xFF3B82F6)
-        "Ready", "Ready for Pickup" -> Color(0xFF8B5CF6)
-        "Delivered", "Completed" -> Color(0xFF22C55E)
+    val norm = order.status.trim().uppercase(Locale.ROOT).replace(" ", "_")
+    val statusColor = when (norm) {
+        "PLACED", "AWAITING_SELLER", "PENDING", "NEW" -> Color(0xFFF97316)
+        "ACCEPTED", "PREPARING" -> Color(0xFF3B82F6)
+        "READY_FOR_PICKUP", "READY", "PICKED_UP", "OUT_FOR_DELIVERY" -> Color(0xFF8B5CF6)
+        "DELIVERED", "COMPLETED" -> Color(0xFF22C55E)
         else -> Color(0xFFEF4444)
     }
 
@@ -132,18 +137,15 @@ fun SellerOrderCardItem(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "Order #${order.orderId.take(8).uppercase()}",
+                    text = order.orderNumber.ifBlank { "Order #${order.orderId.take(8).uppercase()}" },
                     fontWeight = FontWeight.Bold,
                     color = Color(0xFF14213D),
                     fontSize = 15.sp
                 )
 
-                Surface(
-                    shape = RoundedCornerShape(6.dp),
-                    color = statusColor.copy(alpha = 0.15f)
-                ) {
+                Surface(shape = RoundedCornerShape(6.dp), color = statusColor.copy(alpha = 0.15f)) {
                     Text(
-                        text = order.status.uppercase(),
+                        text = norm.replace("_", " "),
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                         color = statusColor,
                         fontWeight = FontWeight.Bold,
@@ -158,40 +160,57 @@ fun SellerOrderCardItem(
                 Icon(Icons.Default.Fastfood, contentDescription = "Items", tint = Color(0xFFF97316), modifier = Modifier.size(16.dp))
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
-                    text = "${order.items.size} Items • Total: ₹${order.totalAmount.toInt()} (${order.paymentMethod})",
+                    text = "${order.items.size} Items • ₹${String.format("%.2f", order.totalAmount)} (${order.paymentMethod})",
                     fontSize = 13.sp,
                     color = Color(0xFF172033),
                     fontWeight = FontWeight.Medium
                 )
             }
 
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(12.dp))
 
-            // Action Stepper Button based on status
-            when (order.status) {
-                "Pending", "Assigned", "New" -> {
+            when (norm) {
+                "PLACED", "AWAITING_SELLER", "PENDING", "NEW" -> {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(
-                            onClick = { onUpdateStatus("Preparing") },
+                        OutlinedButton(
+                            onClick = onReject,
                             modifier = Modifier.weight(1f),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFEF4444)),
+                            shape = RoundedCornerShape(10.dp)
+                        ) {
+                            Text("REJECT", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        }
+                        Button(
+                            onClick = onAccept,
+                            modifier = Modifier.weight(1.5f),
                             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF22C55E)),
                             shape = RoundedCornerShape(10.dp)
                         ) {
-                            Text("ACCEPT & START PREPARING", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            Text("ACCEPT ORDER", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
-                "Preparing", "Accepted" -> {
+                "ACCEPTED" -> {
                     Button(
-                        onClick = { onUpdateStatus("Ready for Pickup") },
+                        onClick = onMarkPreparing,
                         modifier = Modifier.fillMaxWidth(),
                         colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF3B82F6)),
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Text("START PREPARING", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+                "PREPARING" -> {
+                    Button(
+                        onClick = onMarkReady,
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF8B5CF6)),
                         shape = RoundedCornerShape(10.dp)
                     ) {
                         Text("MARK READY FOR PICKUP", fontSize = 11.sp, fontWeight = FontWeight.Bold)
                     }
                 }
-                "Ready", "Ready for Pickup" -> {
+                "READY_FOR_PICKUP", "READY" -> {
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(10.dp),
@@ -204,7 +223,12 @@ fun SellerOrderCardItem(
                         ) {
                             Icon(Icons.Default.Timer, contentDescription = "Waiting", tint = Color(0xFF8B5CF6), modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("WAITING FOR DELIVERY PARTNER PICKUP", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF8B5CF6))
+                            Text(
+                                text = if (order.deliveryPersonName.isNullOrBlank()) "DISPATCHING DELIVERY PARTNER" else "RIDER: ${order.deliveryPersonName}",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFF8B5CF6)
+                            )
                         }
                     }
                 }

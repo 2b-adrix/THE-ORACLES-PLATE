@@ -2,8 +2,8 @@ package com.example.theoraclesplate.ui.cart.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.theoraclesplate.domain.repository.CartRepository
-import com.example.theoraclesplate.domain.use_case.AuthUseCases
+import com.example.theoraclesplate.data.repository.PlatformV1Repository
+import com.example.theoraclesplate.model.CartConflictException
 import com.example.theoraclesplate.model.CartItem
 import com.example.theoraclesplate.model.FoodItem
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -13,27 +13,65 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
+data class CartConflictPrompt(
+    val foodItemId: String,
+    val quantity: Int,
+    val message: String
+)
+
+data class CartState(
+    val restaurantId: String? = null,
+    val restaurantName: String? = null,
+    val cartItems: List<CartItem> = emptyList(),
+    val isLoading: Boolean = false,
+    val error: String? = null,
+    val totalPrice: Double = 0.0,
+    val conflictPrompt: CartConflictPrompt? = null,
+    val toastMessage: String? = null
+)
+
+sealed class CartEvent {
+    data class RemoveFromCart(val cartItemId: String) : CartEvent()
+    data class UpdateQuantity(val cartItemId: String, val newQuantity: Int) : CartEvent()
+    object ClearCart : CartEvent()
+    object Refresh : CartEvent()
+    object ConfirmReplaceCart : CartEvent()
+    object DismissConflict : CartEvent()
+    object ConsumeToast : CartEvent()
+}
+
 @HiltViewModel
 class CartViewModel @Inject constructor(
-    private val cartRepository: CartRepository,
-    private val authUseCases: AuthUseCases
+    private val platformV1Repository: PlatformV1Repository
 ) : ViewModel() {
 
     private val _cartState = MutableStateFlow(CartState())
     val cartState = _cartState.asStateFlow()
 
     init {
-        getCartItems()
+        viewModelScope.launch {
+            platformV1Repository.cartFlow.collectLatest { dto ->
+                _cartState.value = _cartState.value.copy(
+                    restaurantId = dto.restaurantId,
+                    restaurantName = dto.restaurantName,
+                    cartItems = dto.items,
+                    totalPrice = dto.itemSubtotal
+                )
+            }
+        }
+        refreshCart()
     }
 
-    private fun getCartItems() {
+    fun refreshCart() {
         viewModelScope.launch {
-            val userId = authUseCases.getCurrentUser()?.toString() ?: return@launch
-            cartRepository.getCartItems(userId).collectLatest { cartItems ->
-                val totalPrice = cartItems.sumOf { it.price * it.quantity }
+            _cartState.value = _cartState.value.copy(isLoading = true, error = null)
+            try {
+                platformV1Repository.getCart()
+                _cartState.value = _cartState.value.copy(isLoading = false)
+            } catch (e: Exception) {
                 _cartState.value = _cartState.value.copy(
-                    cartItems = cartItems,
-                    totalPrice = totalPrice
+                    isLoading = false,
+                    error = e.message ?: "Failed to load cart"
                 )
             }
         }
@@ -41,53 +79,82 @@ class CartViewModel @Inject constructor(
 
     fun onEvent(event: CartEvent) {
         viewModelScope.launch {
-            val userId = authUseCases.getCurrentUser()?.toString() ?: return@launch
             when (event) {
+                is CartEvent.Refresh -> refreshCart()
                 is CartEvent.UpdateQuantity -> {
-                    cartRepository.updateQuantity(userId, event.cartItemId, event.newQuantity)
+                    try {
+                        _cartState.value = _cartState.value.copy(error = null)
+                        platformV1Repository.updateCartItem(event.cartItemId, event.newQuantity)
+                    } catch (e: Exception) {
+                        _cartState.value = _cartState.value.copy(error = e.message)
+                    }
                 }
                 is CartEvent.RemoveFromCart -> {
-                    cartRepository.removeFromCart(userId, event.cartItemId)
+                    try {
+                        _cartState.value = _cartState.value.copy(error = null)
+                        platformV1Repository.removeCartItem(event.cartItemId)
+                    } catch (e: Exception) {
+                        _cartState.value = _cartState.value.copy(error = e.message)
+                    }
+                }
+                is CartEvent.ClearCart -> {
+                    try {
+                        _cartState.value = _cartState.value.copy(error = null)
+                        platformV1Repository.clearCart()
+                    } catch (e: Exception) {
+                        _cartState.value = _cartState.value.copy(error = e.message)
+                    }
+                }
+                is CartEvent.ConfirmReplaceCart -> {
+                    val prompt = _cartState.value.conflictPrompt ?: return@launch
+                    _cartState.value = _cartState.value.copy(conflictPrompt = null, error = null)
+                    try {
+                        platformV1Repository.addCartItem(
+                            foodItemId = prompt.foodItemId,
+                            quantity = prompt.quantity,
+                            replaceCart = true
+                        )
+                        _cartState.value = _cartState.value.copy(toastMessage = "Cart replaced and item added")
+                    } catch (e: Exception) {
+                        _cartState.value = _cartState.value.copy(error = e.message ?: "Failed to replace cart")
+                    }
+                }
+                is CartEvent.DismissConflict -> {
+                    _cartState.value = _cartState.value.copy(conflictPrompt = null)
+                }
+                is CartEvent.ConsumeToast -> {
+                    _cartState.value = _cartState.value.copy(toastMessage = null)
                 }
             }
         }
     }
 
-    fun addToCart(foodItem: FoodItem) {
+    fun addToCart(foodItem: FoodItem, quantity: Int = 1) {
         viewModelScope.launch {
-            val userId = authUseCases.getCurrentUser()?.toString() ?: return@launch
-            val existingCartItem = cartRepository.getCartItem(userId, foodItem.id)
-
-            if (existingCartItem != null) {
-                val newQuantity = existingCartItem.quantity + 1
-                cartRepository.updateQuantity(userId, existingCartItem.id, newQuantity)
-            } else {
-                val cartItem = CartItem(
-                    id = foodItem.id,
-                    name = foodItem.name,
-                    price = foodItem.price,
-                    imageUrl = foodItem.imageUrl,
-                    quantity = 1,
-                    sellerId = foodItem.sellerId
+            try {
+                _cartState.value = _cartState.value.copy(error = null)
+                platformV1Repository.addCartItem(
+                    foodItemId = foodItem.id,
+                    quantity = quantity,
+                    replaceCart = false
                 )
-                cartRepository.addToCart(userId, cartItem)
+                _cartState.value = _cartState.value.copy(toastMessage = "${foodItem.name} added to cart")
+            } catch (conflict: CartConflictException) {
+                _cartState.value = _cartState.value.copy(
+                    conflictPrompt = CartConflictPrompt(
+                        foodItemId = foodItem.id,
+                        quantity = quantity,
+                        message = conflict.message
+                    )
+                )
+            } catch (e: Exception) {
+                _cartState.value = _cartState.value.copy(
+                    error = e.message ?: "Failed to add item",
+                    toastMessage = e.message ?: "Failed to add item"
+                )
             }
         }
     }
 
-    fun getCartItemsCount(): Int {
-        return _cartState.value.cartItems.sumOf { it.quantity }
-    }
-}
-
-data class CartState(
-    val cartItems: List<CartItem> = emptyList(),
-    val isLoading: Boolean = false,
-    val error: String? = null,
-    val totalPrice: Double = 0.0
-)
-
-sealed class CartEvent {
-    data class RemoveFromCart(val cartItemId: String) : CartEvent()
-    data class UpdateQuantity(val cartItemId: String, val newQuantity: Int) : CartEvent()
+    fun getCartItemsCount(): Int = _cartState.value.cartItems.sumOf { it.quantity }
 }

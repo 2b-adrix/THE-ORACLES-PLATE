@@ -1,6 +1,7 @@
 package com.example.theoraclesplate
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -14,12 +15,24 @@ import com.example.theoraclesplate.ui.admin.deliverymanagement.presentation.Deli
 import com.example.theoraclesplate.ui.admin.pendingsellers.presentation.PendingSellersScreen
 import com.example.theoraclesplate.ui.admin.presentation.*
 import com.example.theoraclesplate.ui.admin.viewmodel.AdminDashboardViewModel
+import com.example.theoraclesplate.ui.auth.viewmodel.SessionViewModel
 import com.example.theoraclesplate.ui.splash.presentation.SplashScreen
+import kotlinx.coroutines.flow.collectLatest
 
 @Composable
 fun AdminNavGraph() {
     val navController = rememberNavController()
-    NavHost(navController = navController, startDestination = "admin_dashboard") {
+    val sessionViewModel: SessionViewModel = hiltViewModel()
+
+    LaunchedEffect(Unit) {
+        sessionViewModel.tokenManager.sessionExpiredFlow.collectLatest {
+            navController.navigate("admin_login") {
+                popUpTo(0) { inclusive = true }
+            }
+        }
+    }
+
+    NavHost(navController = navController, startDestination = "splash") {
         composable("splash") { SplashScreen(navController) }
         composable("admin_login") { AdminLoginScreen(navController) }
 
@@ -30,6 +43,7 @@ fun AdminNavGraph() {
                     when (section) {
                         "live_ops" -> navController.navigate("live_ops")
                         "city_management" -> navController.navigate("city_management")
+                        "support_audit" -> navController.navigate("support_audit")
                         "delivery_management" -> navController.navigate("delivery_management")
                         "pending_sellers" -> navController.navigate("pending_sellers")
                         "all_users" -> navController.navigate("all_users")
@@ -49,6 +63,11 @@ fun AdminNavGraph() {
         composable("city_management") {
             val dashboardViewModel: AdminDashboardViewModel = hiltViewModel()
             AdminCityManagementScreen(viewModel = dashboardViewModel, onBack = { navController.popBackStack() })
+        }
+
+        composable("support_audit") {
+            val dashboardViewModel: AdminDashboardViewModel = hiltViewModel()
+            AdminSupportAuditScreen(viewModel = dashboardViewModel, onBack = { navController.popBackStack() })
         }
 
         composable("finance") {

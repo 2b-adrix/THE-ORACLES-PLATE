@@ -16,15 +16,16 @@ import org.osmdroid.views.overlay.Marker
 
 @Composable
 fun OsmMapView(
-    driverLat: Double,
-    driverLng: Double,
-    customerLat: Double = -33.8688,
-    customerLng: Double = 151.2093,
+    driverLat: Double?,
+    driverLng: Double?,
+    customerLat: Double,
+    customerLng: Double,
+    pickupLat: Double? = null,
+    pickupLng: Double? = null,
     modifier: Modifier = Modifier.fillMaxSize()
 ) {
     val context = LocalContext.current
 
-    // Initialize osmdroid configuration
     remember(context) {
         Configuration.getInstance().load(
             context,
@@ -54,28 +55,38 @@ fun OsmMapView(
         update = { map ->
             map.overlays.clear()
 
-            val driverPoint = GeoPoint(driverLat, driverLng)
-            val customerPoint = GeoPoint(customerLat, customerLng)
-
-            // Driver Marker
-            val driverMarker = Marker(map).apply {
-                position = driverPoint
-                setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
-                title = "Delivery Rider (Live)"
+            if (pickupLat != null && pickupLng != null) {
+                val pickupMarker = Marker(map).apply {
+                    position = GeoPoint(pickupLat, pickupLng)
+                    setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
+                    title = "Restaurant Pickup"
+                }
+                map.overlays.add(pickupMarker)
             }
 
-            // Customer Marker
+            if (driverLat != null && driverLng != null) {
+                val driverMarker = Marker(map).apply {
+                    position = GeoPoint(driverLat, driverLng)
+                    setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
+                    title = "Delivery Rider (Live)"
+                }
+                map.overlays.add(driverMarker)
+            }
+
+            val customerPoint = GeoPoint(customerLat, customerLng)
             val customerMarker = Marker(map).apply {
                 position = customerPoint
                 setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
                 title = "Delivery Address"
             }
-
-            map.overlays.add(driverMarker)
             map.overlays.add(customerMarker)
 
-            // Center map on driver position
-            map.controller.animateTo(driverPoint)
+            val focusPoint = when {
+                driverLat != null && driverLng != null -> GeoPoint(driverLat, driverLng)
+                pickupLat != null && pickupLng != null -> GeoPoint(pickupLat, pickupLng)
+                else -> customerPoint
+            }
+            map.controller.animateTo(focusPoint)
             map.invalidate()
         }
     )

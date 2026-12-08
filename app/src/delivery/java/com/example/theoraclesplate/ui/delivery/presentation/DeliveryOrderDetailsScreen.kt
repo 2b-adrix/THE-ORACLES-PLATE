@@ -4,19 +4,22 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.filled.Navigation
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.theoraclesplate.ui.delivery.viewmodel.DeliveryDashboardViewModel
+import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -28,17 +31,50 @@ fun DeliveryOrderDetailsScreen(
 ) {
     val state by viewModel.state.collectAsState()
 
-    // Find requested order or fallback
-    val order = state.assignedOrders.find { it.orderId == orderId }
-        ?: state.activeOrders.find { it.orderId == orderId }
-        ?: state.completedOrders.find { it.orderId == orderId }
+    val assignment = state.offers.find { it.orderId == orderId }
+        ?: state.activeAssignments.find { it.orderId == orderId }
+        ?: state.completedAssignments.find { it.orderId == orderId }
 
-    var currentStatus by remember { mutableStateOf(order?.status ?: "Accepted") }
+    var showCodDialog by remember { mutableStateOf(false) }
+
+    if (showCodDialog && assignment != null) {
+        var collectedAmount by remember { mutableStateOf(String.format("%.2f", assignment.orderTotal)) }
+        AlertDialog(
+            onDismissRequest = { showCodDialog = false },
+            title = { Text("Confirm COD Cash Collection") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Enter exact COD cash collected from ${assignment.buyerName}:")
+                    OutlinedTextField(
+                        value = collectedAmount,
+                        onValueChange = { collectedAmount = it },
+                        label = { Text("Amount Collected (₹)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val amt = collectedAmount.toDoubleOrNull()
+                        viewModel.completeDelivery(assignment.orderId, amt)
+                        showCodDialog = false
+                    }
+                ) {
+                    Text("Confirm Delivered", fontWeight = FontWeight.Bold, color = Color(0xFF22C55E))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCodDialog = false }) { Text("Cancel") }
+            }
+        )
+    }
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Order Details", color = Color.White) },
+                title = { Text("Assignment Details", color = Color.White) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Color.White)
@@ -56,7 +92,26 @@ fun DeliveryOrderDetailsScreen(
                 .padding(16.dp)
                 .verticalScroll(rememberScrollState())
         ) {
-            // Header Card
+            if (!state.errorMessage.isNullOrBlank()) {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = Color(0xFF7F1D1D)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(state.errorMessage!!, color = Color.White, modifier = Modifier.padding(12.dp), fontSize = 12.sp)
+                }
+                Spacer(modifier = Modifier.height(12.dp))
+            }
+
+            if (assignment == null) {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Text("Assignment details not found.", color = Color.White.copy(alpha = 0.7f))
+                }
+                return@Column
+            }
+
+            val orderStatus = assignment.orderStatus.uppercase(Locale.ROOT)
+            val assignmentStatus = assignment.status.uppercase(Locale.ROOT)
+
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(16.dp),
@@ -69,152 +124,142 @@ fun DeliveryOrderDetailsScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "ORDER #${orderId.take(8).uppercase()}",
+                            text = assignment.orderNumber ?: "ORDER #${assignment.orderId.take(8).uppercase()}",
                             fontWeight = FontWeight.Bold,
                             color = Color.White,
                             fontSize = 18.sp
                         )
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = Color(0xFF22C55E).copy(alpha = 0.2f)
-                        ) {
+                        Surface(shape = RoundedCornerShape(8.dp), color = Color(0xFF22C55E).copy(alpha = 0.2f)) {
                             Text(
-                                text = currentStatus.uppercase(),
+                                text = orderStatus.replace("_", " "),
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                                 color = Color(0xFF22C55E),
                                 fontWeight = FontWeight.Bold,
-                                fontSize = 12.sp
+                                fontSize = 11.sp
                             )
                         }
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(14.dp))
 
-            // Pickup Location Card
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(16.dp),
                 colors = CardDefaults.cardColors(containerColor = Color(0xFF1F2D4D))
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
-                    Text("PICKUP LOCATION", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color.White.copy(alpha = 0.5f))
+                    Text("PICKUP RESTAURANT", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color.White.copy(alpha = 0.5f))
                     Spacer(modifier = Modifier.height(6.dp))
-                    Text("Main Warehouse, Gangrar", fontSize = 14.sp, color = Color.White, fontWeight = FontWeight.Medium)
+                    Text(assignment.restaurantName, fontSize = 15.sp, color = Color.White, fontWeight = FontWeight.Bold)
+                    if (assignment.restaurantAddress.isNotBlank()) {
+                        Text(assignment.restaurantAddress, fontSize = 13.sp, color = Color.White.copy(alpha = 0.8f))
+                    }
                     Spacer(modifier = Modifier.height(12.dp))
                     Button(
-                        onClick = { onOpenMapNavigation(orderId) },
+                        onClick = { onOpenMapNavigation(assignment.orderId) },
                         colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                         shape = RoundedCornerShape(12.dp)
                     ) {
                         Icon(Icons.Default.Navigation, contentDescription = "Map", modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("OPEN IN MAPS & NAVIGATE")
+                        Text("OPEN IN MAP")
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(14.dp))
 
-            // Delivery Location Card
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(16.dp),
                 colors = CardDefaults.cardColors(containerColor = Color(0xFF1F2D4D))
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
-                    Text("DELIVERY LOCATION", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color.White.copy(alpha = 0.5f))
+                    Text("DELIVERY DROP", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color.White.copy(alpha = 0.5f))
                     Spacer(modifier = Modifier.height(6.dp))
-                    Text(order?.address ?: "Customer Address", fontSize = 14.sp, color = Color.White, fontWeight = FontWeight.Medium)
+                    Text(assignment.buyerName, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                    Text(assignment.deliveryAddress, fontSize = 13.sp, color = Color.White.copy(alpha = 0.85f))
                 }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(14.dp))
 
-            // Customer Details Card
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(16.dp),
                 colors = CardDefaults.cardColors(containerColor = Color(0xFF1F2D4D))
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
-                    Text("CUSTOMER DETAILS", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color.White.copy(alpha = 0.5f))
+                    Text("PAYMENT & PAYOUT", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color.White.copy(alpha = 0.5f))
                     Spacer(modifier = Modifier.height(8.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column {
-                            Text(order?.userName?.ifEmpty { "Rahul Kumar" } ?: "Rahul Kumar", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.White)
-                            Text("+91 98210-38491", fontSize = 12.sp, color = Color.White.copy(alpha = 0.6f))
-                        }
-
-                        IconButton(onClick = { /* Call Customer */ }) {
-                            Icon(Icons.Default.Phone, contentDescription = "Call", tint = Color(0xFF22C55E))
-                        }
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            // Payment Details Card
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = Color(0xFF1F2D4D))
-            ) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Text("PAYMENT DETAILS", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color.White.copy(alpha = 0.5f))
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text("Amount to Collect:", fontSize = 14.sp, color = Color.White)
-                        Text("₹${order?.totalAmount?.toInt() ?: 499}", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color(0xFF22C55E))
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text(
+                            text = if (assignment.paymentMethod.equals("COD", ignoreCase = true)) "COD Cash to Collect" else "Order Total (Prepaid)",
+                            fontSize = 14.sp,
+                            color = Color.White
+                        )
+                        Text(
+                            text = "₹${String.format("%.2f", assignment.orderTotal)}",
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFF22C55E)
+                        )
                     }
                     Spacer(modifier = Modifier.height(4.dp))
-                    Text("Payment Type: ${order?.paymentMethod ?: "Cash on Delivery"}", fontSize = 12.sp, color = Color.White.copy(alpha = 0.7f))
+                    Text(
+                        text = "Your Delivery Payout: ₹${String.format("%.2f", assignment.estimatedPayout)}",
+                        fontSize = 12.sp,
+                        color = Color.White.copy(alpha = 0.75f)
+                    )
                 }
             }
 
-            Spacer(modifier = Modifier.height(24.dp))
+            Spacer(modifier = Modifier.height(22.dp))
 
-            // ─── Status Stepper Button ─────────────────────────────────────────
-            val nextStatusAction = when (currentStatus) {
-                "Assigned" -> "ACCEPT ORDER"
-                "Accepted" -> "ARRIVED AT PICKUP"
-                "Arrived at Pickup" -> "PICKED UP PACKAGE"
-                "Picked Up" -> "IN TRANSIT TO CUSTOMER"
-                "In Transit" -> "ARRIVED AT DESTINATION"
-                "Arrived at Destination" -> "MARK DELIVERED"
-                else -> "DELIVERED"
-            }
-
-            Button(
-                onClick = {
-                    val newStatus = when (currentStatus) {
-                        "Assigned" -> "Accepted"
-                        "Accepted" -> "Arrived at Pickup"
-                        "Arrived at Pickup" -> "Picked Up"
-                        "Picked Up" -> "In Transit"
-                        "In Transit" -> "Arrived at Destination"
-                        "Arrived at Destination" -> "Delivered"
-                        else -> "Delivered"
+            if (assignmentStatus == "OFFERED") {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedButton(
+                        onClick = { viewModel.rejectOffer(assignment.id) },
+                        modifier = Modifier.weight(1f).height(52.dp),
+                        shape = RoundedCornerShape(14.dp)
+                    ) {
+                        Text("REJECT", color = Color(0xFFEF4444), fontWeight = FontWeight.Bold)
                     }
-                    currentStatus = newStatus
-                    viewModel.updateOrderStatus(orderId, newStatus)
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(56.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF22C55E)),
-                shape = RoundedCornerShape(16.dp)
-            ) {
-                Text(nextStatusAction, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                    Button(
+                        onClick = { viewModel.acceptOffer(assignment.id) },
+                        modifier = Modifier.weight(1.5f).height(52.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF22C55E)),
+                        shape = RoundedCornerShape(14.dp)
+                    ) {
+                        Text("ACCEPT OFFER", color = Color.White, fontWeight = FontWeight.Bold)
+                    }
+                }
+            } else if (orderStatus == "READY_FOR_PICKUP") {
+                Button(
+                    onClick = { viewModel.confirmPickup(assignment.orderId) },
+                    modifier = Modifier.fillMaxWidth().height(54.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF3B82F6)),
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    Text("CONFIRM PICKUP FROM RESTAURANT", color = Color.White, fontWeight = FontWeight.Bold)
+                }
+            } else if (orderStatus in setOf("PICKED_UP", "OUT_FOR_DELIVERY")) {
+                Button(
+                    onClick = {
+                        if (assignment.paymentMethod.equals("COD", ignoreCase = true)) {
+                            showCodDialog = true
+                        } else {
+                            viewModel.completeDelivery(assignment.orderId, null)
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth().height(54.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF22C55E)),
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    Text("MARK DELIVERED", color = Color.White, fontWeight = FontWeight.Bold)
+                }
             }
         }
     }

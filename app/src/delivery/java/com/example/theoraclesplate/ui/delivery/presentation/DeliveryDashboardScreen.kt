@@ -1,5 +1,8 @@
 package com.example.theoraclesplate.ui.delivery.presentation
 
+import android.Manifest
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -17,7 +20,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.theoraclesplate.model.DeliveryAssignmentDto
 import com.example.theoraclesplate.ui.delivery.viewmodel.DeliveryDashboardViewModel
+import com.example.theoraclesplate.ui.notifications.NotificationBellButton
 
 @Composable
 fun DeliveryDashboardScreen(
@@ -26,6 +31,30 @@ fun DeliveryDashboardScreen(
 ) {
     val state by viewModel.state.collectAsState()
 
+    val locationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions()
+    ) { grants ->
+        val granted = grants[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+            grants[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+        if (granted) {
+            if (!state.isOnline) {
+                viewModel.toggleOnlineStatus()
+            } else {
+                viewModel.startLiveLocationTracking()
+            }
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        viewModel.loadDashboardData()
+    }
+
+    LaunchedEffect(state.isOnline) {
+        if (state.isOnline) {
+            viewModel.startLiveLocationTracking()
+        }
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -33,7 +62,6 @@ fun DeliveryDashboardScreen(
             .padding(16.dp)
             .verticalScroll(rememberScrollState())
     ) {
-        // ─── Header: Delivery Boy ID & Online Toggle ─────────────────────────
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -41,35 +69,54 @@ fun DeliveryDashboardScreen(
         ) {
             Column {
                 Text(
-                    text = "Good Morning, ${state.deliveryBoyName}",
+                    text = state.deliveryBoyName,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     color = Color.White
                 )
                 Text(
-                    text = "Delivery ID: ${state.deliveryBoyId}",
+                    text = "Partner: ${state.deliveryBoyId.take(12)} • KYC: ${state.kycStatus}",
                     style = MaterialTheme.typography.bodySmall,
-                    color = Color.White.copy(alpha = 0.6f)
+                    color = Color.White.copy(alpha = 0.65f)
                 )
             }
 
-            IconButton(onClick = { /* Open Notifications */ }) {
-                Icon(
-                    Icons.Default.Notifications,
-                    contentDescription = "Notifications",
-                    tint = Color.White
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                NotificationBellButton(tint = Color.White)
+                IconButton(onClick = { viewModel.loadDashboardData() }) {
+                    Icon(Icons.Default.Refresh, contentDescription = "Refresh", tint = Color.White)
+                }
+            }
+        }
+
+        if (!state.errorMessage.isNullOrBlank()) {
+            Spacer(modifier = Modifier.height(10.dp))
+            Card(
+                colors = CardDefaults.cardColors(containerColor = Color(0xFF7F1D1D)),
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = state.errorMessage!!,
+                    color = Color.White,
+                    fontSize = 12.sp,
+                    modifier = Modifier.padding(12.dp)
                 )
             }
         }
 
         Spacer(modifier = Modifier.height(16.dp))
 
-        // ─── Online / Offline Status Toggle Card ─────────────────────────────
+        val isApproved = state.kycStatus.equals("APPROVED", ignoreCase = true)
         Card(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(16.dp),
             colors = CardDefaults.cardColors(
-                containerColor = if (state.isOnline) Color(0xFF1B382B) else Color(0xFF381B1B)
+                containerColor = when {
+                    !isApproved -> Color(0xFF422006)
+                    state.isOnline -> Color(0xFF1B382B)
+                    else -> Color(0xFF381B1B)
+                }
             )
         ) {
             Row(
@@ -79,24 +126,51 @@ fun DeliveryDashboardScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                     Box(
                         modifier = Modifier
                             .size(12.dp)
                             .clip(CircleShape)
-                            .background(if (state.isOnline) Color(0xFF22C55E) else Color(0xFFEF4444))
+                            .background(
+                                when {
+                                    !isApproved -> Color(0xFFF59E0B)
+                                    state.isOnline -> Color(0xFF22C55E)
+                                    else -> Color(0xFFEF4444)
+                                }
+                            )
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = if (state.isOnline) "ONLINE" else "OFFLINE",
+                        text = when {
+                            !isApproved -> "KYC ${state.kycStatus}"
+                            state.isOnline && state.isGpsStreaming -> "ONLINE • LIVE GPS"
+                            state.isOnline -> "ONLINE FOR DISPATCH"
+                            else -> "OFFLINE"
+                        },
                         fontWeight = FontWeight.Bold,
-                        color = if (state.isOnline) Color(0xFF22C55E) else Color(0xFFEF4444),
-                        fontSize = 14.sp
+                        color = when {
+                            !isApproved -> Color(0xFFFBBF24)
+                            state.isOnline -> Color(0xFF22C55E)
+                            else -> Color(0xFFEF4444)
+                        },
+                        fontSize = 13.sp
                     )
                 }
 
                 Button(
-                    onClick = { viewModel.toggleOnlineStatus() },
+                    onClick = {
+                        if (!state.isOnline && !viewModel.hasLocationPermission()) {
+                            locationPermissionLauncher.launch(
+                                arrayOf(
+                                    Manifest.permission.ACCESS_FINE_LOCATION,
+                                    Manifest.permission.ACCESS_COARSE_LOCATION
+                                )
+                            )
+                        } else {
+                            viewModel.toggleOnlineStatus()
+                        }
+                    },
+                    enabled = isApproved,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = if (state.isOnline) Color(0xFFEF4444) else Color(0xFF22C55E)
                     ),
@@ -112,104 +186,80 @@ fun DeliveryDashboardScreen(
             }
         }
 
-        Spacer(modifier = Modifier.height(24.dp))
+        Spacer(modifier = Modifier.height(20.dp))
 
-        // ─── Today's Performance Metrics ─────────────────────────────────────
         Text(
-            text = "TODAY'S PERFORMANCE",
+            text = "PERFORMANCE",
             style = MaterialTheme.typography.labelLarge,
             fontWeight = FontWeight.Bold,
             color = Color.White.copy(alpha = 0.6f)
         )
 
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(10.dp))
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            MetricCard(
-                title = "Deliveries",
-                value = "${state.todayDeliveriesCount}",
-                icon = Icons.Default.DirectionsBike,
-                color = Color(0xFF2196F3),
-                modifier = Modifier.weight(1f)
-            )
-
-            MetricCard(
-                title = "Earnings",
-                value = "₹${state.todayEarnings.toInt()}",
-                icon = Icons.Default.AccountBalanceWallet,
-                color = Color(0xFF22C55E),
-                modifier = Modifier.weight(1f)
-            )
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            MetricCard("Deliveries", "${state.todayDeliveriesCount}", Icons.Default.DirectionsBike, Color(0xFF2196F3), Modifier.weight(1f))
+            MetricCard("Earnings", "₹${String.format("%.0f", state.todayEarnings)}", Icons.Default.AccountBalanceWallet, Color(0xFF22C55E), Modifier.weight(1f))
         }
 
         Spacer(modifier = Modifier.height(12.dp))
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            MetricCard(
-                title = "Pending",
-                value = "${state.pendingOrdersCount}",
-                icon = Icons.Default.HourglassEmpty,
-                color = Color(0xFFF59E0B),
-                modifier = Modifier.weight(1f)
-            )
-
-            MetricCard(
-                title = "In Progress",
-                value = "${state.inProgressOrdersCount}",
-                icon = Icons.Default.LocalShipping,
-                color = Color(0xFF9C27B0),
-                modifier = Modifier.weight(1f)
-            )
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            MetricCard("New Offers", "${state.pendingOrdersCount}", Icons.Default.HourglassEmpty, Color(0xFFF59E0B), Modifier.weight(1f))
+            MetricCard("Active", "${state.inProgressOrdersCount}", Icons.Default.LocalShipping, Color(0xFF9C27B0), Modifier.weight(1f))
         }
 
-        Spacer(modifier = Modifier.height(24.dp))
+        Spacer(modifier = Modifier.height(22.dp))
 
-        // ─── New Assigned Order Section ──────────────────────────────────────
         Text(
-            text = "NEW ASSIGNED ORDERS",
+            text = "ASSIGNMENT OFFERS",
             style = MaterialTheme.typography.labelLarge,
             fontWeight = FontWeight.Bold,
             color = Color.White.copy(alpha = 0.6f)
         )
 
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(10.dp))
 
-        if (state.assignedOrders.isEmpty()) {
+        if (state.offers.isEmpty()) {
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(16.dp),
                 colors = CardDefaults.cardColors(containerColor = Color(0xFF1F2D4D))
             ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(32.dp),
-                    contentAlignment = Alignment.Center
-                ) {
+                Box(modifier = Modifier.fillMaxWidth().padding(28.dp), contentAlignment = Alignment.Center) {
                     Text(
-                        text = "No new orders assigned right now.",
-                        color = Color.White.copy(alpha = 0.6f)
+                        text = if (state.isOnline) "Waiting for nearby delivery offers..." else "Go online to receive assignment offers.",
+                        color = Color.White.copy(alpha = 0.65f)
                     )
                 }
             }
         } else {
-            state.assignedOrders.forEach { order ->
-                AssignedOrderCard(
-                    orderId = order.orderId,
-                    pickupAddress = "Main Warehouse, Gangrar",
-                    dropAddress = order.address,
-                    distance = "4.5 KM",
-                    paymentType = order.paymentMethod,
-                    onViewDetails = { onNavigateToOrderDetails(order.orderId) },
-                    onAccept = { viewModel.acceptOrder(order.orderId) }
+            state.offers.forEach { offer ->
+                AssignedOfferCard(
+                    offer = offer,
+                    onViewDetails = { onNavigateToOrderDetails(offer.orderId) },
+                    onAccept = { viewModel.acceptOffer(offer.id) },
+                    onReject = { viewModel.rejectOffer(offer.id) }
                 )
                 Spacer(modifier = Modifier.height(12.dp))
+            }
+        }
+
+        if (state.activeAssignments.isNotEmpty()) {
+            Spacer(modifier = Modifier.height(16.dp))
+            Text(
+                text = "ACTIVE DELIVERIES",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                color = Color.White.copy(alpha = 0.6f)
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            state.activeAssignments.forEach { active ->
+                AssignmentItemCard(
+                    assignment = active,
+                    onClick = { onNavigateToOrderDetails(active.orderId) }
+                )
+                Spacer(modifier = Modifier.height(10.dp))
             }
         }
     }
@@ -228,66 +278,42 @@ fun MetricCard(
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = Color(0xFF1F2D4D))
     ) {
-        Column(
-            modifier = Modifier.padding(16.dp)
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = title,
-                tint = color,
-                modifier = Modifier.size(24.dp)
-            )
+        Column(modifier = Modifier.padding(16.dp)) {
+            Icon(imageVector = icon, contentDescription = title, tint = color, modifier = Modifier.size(24.dp))
             Spacer(modifier = Modifier.height(8.dp))
-            Text(
-                text = value,
-                fontSize = 22.sp,
-                fontWeight = FontWeight.Bold,
-                color = Color.White
-            )
-            Text(
-                text = title,
-                fontSize = 12.sp,
-                color = Color.White.copy(alpha = 0.6f)
-            )
+            Text(text = value, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Color.White)
+            Text(text = title, fontSize = 12.sp, color = Color.White.copy(alpha = 0.6f))
         }
     }
 }
 
 @Composable
-fun AssignedOrderCard(
-    orderId: String,
-    pickupAddress: String,
-    dropAddress: String,
-    distance: String,
-    paymentType: String,
+fun AssignedOfferCard(
+    offer: DeliveryAssignmentDto,
     onViewDetails: () -> Unit,
-    onAccept: () -> Unit
+    onAccept: () -> Unit,
+    onReject: () -> Unit
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = Color(0xFF1F2D4D))
     ) {
-        Column(
-            modifier = Modifier.padding(16.dp)
-        ) {
+        Column(modifier = Modifier.padding(16.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "Order #${orderId.take(8).uppercase()}",
+                    text = offer.orderNumber ?: "Order #${offer.orderId.take(8).uppercase()}",
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.primary,
                     fontSize = 16.sp
                 )
-                Surface(
-                    shape = RoundedCornerShape(6.dp),
-                    color = Color(0xFFF59E0B).copy(alpha = 0.2f)
-                ) {
+                Surface(shape = RoundedCornerShape(6.dp), color = Color(0xFFF59E0B).copy(alpha = 0.2f)) {
                     Text(
-                        text = "NEW ASSIGNED",
+                        text = "OFFER #${offer.attemptNumber}",
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                         color = Color(0xFFF59E0B),
                         fontWeight = FontWeight.Bold,
@@ -296,56 +322,54 @@ fun AssignedOrderCard(
                 }
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(10.dp))
 
-            // Pickup
             Row(verticalAlignment = Alignment.Top) {
-                Icon(
-                    Icons.Default.Store,
-                    contentDescription = "Pickup",
-                    tint = Color(0xFF22C55E),
-                    modifier = Modifier.size(18.dp)
-                )
+                Icon(Icons.Default.Store, contentDescription = "Pickup", tint = Color(0xFF22C55E), modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(8.dp))
                 Column {
-                    Text("Pickup Location", fontSize = 10.sp, color = Color.White.copy(alpha = 0.5f))
-                    Text(pickupAddress, fontSize = 13.sp, color = Color.White, fontWeight = FontWeight.Medium)
+                    Text("Pickup • ${offer.restaurantName}", fontSize = 11.sp, color = Color.White.copy(alpha = 0.6f))
+                    Text(offer.restaurantAddress.ifBlank { offer.restaurantName }, fontSize = 13.sp, color = Color.White, fontWeight = FontWeight.Medium)
                 }
             }
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            // Drop
             Row(verticalAlignment = Alignment.Top) {
-                Icon(
-                    Icons.Default.LocationOn,
-                    contentDescription = "Drop",
-                    tint = Color(0xFFEF4444),
-                    modifier = Modifier.size(18.dp)
-                )
+                Icon(Icons.Default.LocationOn, contentDescription = "Drop", tint = Color(0xFFEF4444), modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(8.dp))
                 Column {
-                    Text("Drop Location", fontSize = 10.sp, color = Color.White.copy(alpha = 0.5f))
-                    Text(dropAddress, fontSize = 13.sp, color = Color.White, fontWeight = FontWeight.Medium)
+                    Text("Drop • ${offer.buyerName}", fontSize = 11.sp, color = Color.White.copy(alpha = 0.6f))
+                    Text(offer.deliveryAddress, fontSize = 13.sp, color = Color.White, fontWeight = FontWeight.Medium)
                 }
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(10.dp))
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text("Distance: $distance", fontSize = 12.sp, color = Color.White.copy(alpha = 0.7f))
-                Text("Payment: $paymentType", fontSize = 12.sp, color = Color.White.copy(alpha = 0.7f))
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(
+                    text = "Distance: ${offer.distanceKm?.let { String.format("%.1f KM", it) } ?: "Nearby"}",
+                    fontSize = 12.sp,
+                    color = Color.White.copy(alpha = 0.7f)
+                )
+                Text(
+                    text = "Payout: ₹${String.format("%.0f", offer.estimatedPayout)} • ${offer.paymentMethod}",
+                    fontSize = 12.sp,
+                    color = Color(0xFF22C55E),
+                    fontWeight = FontWeight.SemiBold
+                )
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(14.dp))
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(
+                    onClick = onReject,
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Text("REJECT", color = Color(0xFFEF4444), fontSize = 12.sp)
+                }
                 OutlinedButton(
                     onClick = onViewDetails,
                     modifier = Modifier.weight(1f),
@@ -353,14 +377,13 @@ fun AssignedOrderCard(
                 ) {
                     Text("DETAILS", color = Color.White, fontSize = 12.sp)
                 }
-
                 Button(
                     onClick = onAccept,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1.2f),
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF22C55E)),
                     shape = RoundedCornerShape(12.dp)
                 ) {
-                    Text("ACCEPT ORDER", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    Text("ACCEPT", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 }
             }
         }

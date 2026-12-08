@@ -7,6 +7,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -17,6 +18,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.theoraclesplate.ui.admin.viewmodel.AdminDashboardViewModel
+import com.example.theoraclesplate.ui.notifications.NotificationBellButton
 
 @Composable
 fun AdminDashboardScreen(
@@ -26,6 +28,10 @@ fun AdminDashboardScreen(
     val state by viewModel.state.collectAsState()
     var searchInput by remember { mutableStateOf(state.globalSearchQuery) }
 
+    LaunchedEffect(Unit) {
+        viewModel.loadDashboardData()
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -33,7 +39,6 @@ fun AdminDashboardScreen(
             .padding(16.dp)
             .verticalScroll(rememberScrollState())
     ) {
-        // ─── Header: Central Command Center Greeting ───────────────────────
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -47,30 +52,53 @@ fun AdminDashboardScreen(
                     color = Color(0xFFF97316)
                 )
                 Text(
-                    text = "Good Morning, ${state.adminName}",
+                    text = "Welcome, ${state.adminName}",
                     fontSize = 20.sp,
                     fontWeight = FontWeight.Bold,
                     color = Color(0xFF172033)
                 )
             }
 
-            IconButton(onClick = { /* Admin Notifications */ }) {
-                BadgedBox(badge = { Badge { Text("${state.pendingSellers.size}") } }) {
-                    Icon(Icons.Default.Notifications, contentDescription = "Alerts", tint = Color(0xFF14213D))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                NotificationBellButton(tint = Color(0xFF14213D))
+                IconButton(onClick = { viewModel.loadDashboardData() }) {
+                    BadgedBox(
+                        badge = {
+                            val badgeCount = state.pendingSellers.size + state.pendingRestaurants.size + state.dispatchAlertsCount
+                            if (badgeCount > 0) Badge { Text("$badgeCount") }
+                        }
+                    ) {
+                        Icon(Icons.Default.Refresh, contentDescription = "Refresh", tint = Color(0xFF14213D))
+                    }
                 }
             }
         }
 
-        Spacer(modifier = Modifier.height(16.dp))
+        if (!state.errorMessage.isNullOrBlank()) {
+            Spacer(modifier = Modifier.height(10.dp))
+            Card(
+                colors = CardDefaults.cardColors(containerColor = Color(0xFFFEE2E2)),
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = state.errorMessage!!,
+                    color = Color(0xFFB91C1C),
+                    fontSize = 12.sp,
+                    modifier = Modifier.padding(12.dp)
+                )
+            }
+        }
 
-        // ─── Global Search Bar ───────────────────────────────────────────────
+        Spacer(modifier = Modifier.height(14.dp))
+
         OutlinedTextField(
             value = searchInput,
             onValueChange = {
                 searchInput = it
                 viewModel.onSearchQueryChanged(it)
             },
-            placeholder = { Text("Global Search (e.g. ORD-10245, BY-1024, SEL-90182, DP-10245)...") },
+            placeholder = { Text("Search orders, buyers, sellers, restaurants...") },
             leadingIcon = { Icon(Icons.Default.Search, contentDescription = "Search") },
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(14.dp),
@@ -81,53 +109,25 @@ fun AdminDashboardScreen(
             )
         )
 
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(18.dp))
 
-        // ─── Date & City Filters ─────────────────────────────────────────────
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            listOf("Today", "Last 7 Days", "30 Days").forEach { filter ->
-                FilterChip(
-                    selected = state.selectedDateFilter == filter,
-                    onClick = { viewModel.setDateFilter(filter) },
-                    label = { Text(filter, fontSize = 11.sp) },
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = Color(0xFF14213D),
-                        selectedLabelColor = Color.White
-                    )
-                )
-            }
-        }
-
-        Spacer(modifier = Modifier.height(20.dp))
-
-        // ─── Platform Overview Metrics ───────────────────────────────────────
         Text("PLATFORM OVERVIEW", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF64748B))
         Spacer(modifier = Modifier.height(10.dp))
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             AdminMetricCard("Buyers", "${state.totalBuyersCount}", Icons.Default.People, Color(0xFF3B82F6), Modifier.weight(1f))
-            AdminMetricCard("Sellers", "${state.totalSellersCount}", Icons.Default.Storefront, Color(0xFFF97316), Modifier.weight(1f))
+            AdminMetricCard("Restaurants", "${state.totalRestaurantsCount}", Icons.Default.Storefront, Color(0xFFF97316), Modifier.weight(1f))
         }
 
         Spacer(modifier = Modifier.height(10.dp))
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             AdminMetricCard("Partners", "${state.totalDeliveryPartnersCount}", Icons.Default.DirectionsBike, Color(0xFF8B5CF6), Modifier.weight(1f))
-            AdminMetricCard("Revenue", "₹2.5L", Icons.Default.Payments, Color(0xFF22C55E), Modifier.weight(1f))
+            AdminMetricCard("Delivered Sales", "₹${String.format("%.0f", state.totalRevenue)}", Icons.Default.Payments, Color(0xFF22C55E), Modifier.weight(1f))
         }
 
-        Spacer(modifier = Modifier.height(24.dp))
+        Spacer(modifier = Modifier.height(22.dp))
 
-        // ─── Operational Alerts & Pending Tasks ───────────────────────────────
         Text("OPERATIONAL ALERTS", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF64748B))
         Spacer(modifier = Modifier.height(10.dp))
 
@@ -139,53 +139,63 @@ fun AdminDashboardScreen(
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
                 AlertItemRow(
-                    title = "${state.pendingSellers.size} Pending Seller Verifications",
-                    subtitle = "Restaurants waiting for approval before listing dishes",
+                    title = "${state.pendingSellers.size} Sellers • ${state.pendingRestaurants.size} Restaurants Pending",
+                    subtitle = "Tap to approve new seller accounts & outlets",
                     iconColor = Color(0xFFF97316),
                     onClick = { onNavigateToSection("pending_sellers") }
                 )
                 HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp), color = Color(0xFFE2E8F0))
                 AlertItemRow(
-                    title = "Pending Seller Settlements: ₹${state.pendingSellerSettlements.toInt()}",
-                    subtitle = "Weekly payout reconciliation required",
+                    title = "${state.dispatchAlertsCount} Unassigned Dispatch Alerts",
+                    subtitle = "Orders awaiting manual delivery partner assignment",
+                    iconColor = if (state.dispatchAlertsCount > 0) Color(0xFFEF4444) else Color(0xFF22C55E),
+                    onClick = { onNavigateToSection("live_ops") }
+                )
+                HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp), color = Color(0xFFE2E8F0))
+                AlertItemRow(
+                    title = "Platform Commission: ₹${String.format("%.2f", state.platformCommission)}",
+                    subtitle = "Delivered orders: ${state.allOrders.count { it.status == "DELIVERED" }}",
                     iconColor = Color(0xFF3B82F6),
                     onClick = { onNavigateToSection("finance") }
                 )
             }
         }
 
-        Spacer(modifier = Modifier.height(24.dp))
+        Spacer(modifier = Modifier.height(22.dp))
 
-        // ─── Central Management Shortcuts ─────────────────────────────────────
         Text("MANAGEMENT MODULES", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF64748B))
         Spacer(modifier = Modifier.height(10.dp))
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             AdminShortcutCard("Live Ops", Icons.Default.Sensors, Color(0xFF22C55E), { onNavigateToSection("live_ops") }, Modifier.weight(1f))
-            AdminShortcutCard("Buyers", Icons.Default.People, Color(0xFF3B82F6), { onNavigateToSection("all_users") }, Modifier.weight(1f))
+            AdminShortcutCard("Users", Icons.Default.People, Color(0xFF3B82F6), { onNavigateToSection("all_users") }, Modifier.weight(1f))
         }
 
         Spacer(modifier = Modifier.height(10.dp))
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            AdminShortcutCard("Sellers", Icons.Default.Storefront, Color(0xFFF97316), { onNavigateToSection("pending_sellers") }, Modifier.weight(1f))
-            AdminShortcutCard("Delivery", Icons.Default.DirectionsBike, Color(0xFF8B5CF6), { onNavigateToSection("delivery_management") }, Modifier.weight(1f))
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            AdminShortcutCard("Approvals", Icons.Default.Storefront, Color(0xFFF97316), { onNavigateToSection("pending_sellers") }, Modifier.weight(1f))
+            AdminShortcutCard("Delivery KYC", Icons.Default.DirectionsBike, Color(0xFF8B5CF6), { onNavigateToSection("delivery_management") }, Modifier.weight(1f))
         }
 
         Spacer(modifier = Modifier.height(10.dp))
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            AdminShortcutCard("Orders", Icons.Default.ReceiptLong, Color(0xFF10B981), { onNavigateToSection("all_orders") }, Modifier.weight(1f))
-            AdminShortcutCard("Finance", Icons.Default.AccountBalance, Color(0xFF0EA5E9), { onNavigateToSection("finance") }, Modifier.weight(1f))
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            AdminShortcutCard("Orders", Icons.AutoMirrored.Filled.ReceiptLong, Color(0xFF10B981), { onNavigateToSection("all_orders") }, Modifier.weight(1f))
+            AdminShortcutCard("Cities", Icons.Default.LocationCity, Color(0xFF0EA5E9), { onNavigateToSection("city_management") }, Modifier.weight(1f))
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            AdminShortcutCard(
+                "Support (${state.openSupportTicketsCount})",
+                Icons.Default.SupportAgent,
+                Color(0xFFEC4899),
+                { onNavigateToSection("support_audit") },
+                Modifier.weight(1f)
+            )
+            AdminShortcutCard("Finance", Icons.Default.AccountBalance, Color(0xFF6366F1), { onNavigateToSection("finance") }, Modifier.weight(1f))
         }
     }
 }
@@ -253,10 +263,7 @@ fun AdminShortcutCard(
         colors = CardDefaults.cardColors(containerColor = Color.White),
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {
-        Row(
-            modifier = Modifier.padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
+        Row(modifier = Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(icon, contentDescription = title, tint = color, modifier = Modifier.size(22.dp))
             Spacer(modifier = Modifier.width(10.dp))
             Text(title, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = Color(0xFF172033))
