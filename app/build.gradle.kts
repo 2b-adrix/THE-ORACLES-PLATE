@@ -35,7 +35,7 @@ android {
     buildTypes {
         debug {
             val debugBaseUrl = (project.findProperty("ORACLE_API_BASE_URL_DEBUG") as String?)
-                ?: "http://localhost:8080/"
+                ?: "https://oracle-s-plate-backend.onrender.com/"
             buildConfigField("String", "API_BASE_URL", "\"$debugBaseUrl\"")
         }
         release {
