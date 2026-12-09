@@ -76,6 +76,11 @@ object AppModule {
     @Provides
     @Singleton
     fun provideRetrofit(okHttpClient: OkHttpClient): Retrofit {
+        if (!BuildConfig.DEBUG) {
+            require(BuildConfig.API_BASE_URL.startsWith("https://", ignoreCase = true)) {
+                "Release builds must use an HTTPS API_BASE_URL"
+            }
+        }
         return Retrofit.Builder()
             .baseUrl(BuildConfig.API_BASE_URL)
             .client(okHttpClient)
