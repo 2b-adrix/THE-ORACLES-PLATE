@@ -34,5 +34,6 @@ data class Order(
     val estimatedPrepMinutes: Int? = null,
     val rejectionReason: String? = null,
     val dispatchAlert: Boolean = false,
-    val timeline: List<OrderStatusHistoryDto> = emptyList()
+    val timeline: List<OrderStatusHistoryDto> = emptyList(),
+    val deliveryOtp: String? = null
 )

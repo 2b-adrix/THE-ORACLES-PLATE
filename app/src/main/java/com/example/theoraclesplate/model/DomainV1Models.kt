@@ -227,6 +227,12 @@ data class DeliveryCompleteRequest(
     val codCollectedAmount: Double? = null
 )
 
+data class DeliveryOtpDto(
+    val orderId: String = "",
+    val orderNumber: String = "",
+    val deliveryOtp: String = ""
+)
+
 data class AssignDriverRequest(
     val deliveryPartnerId: String,
     val reason: String? = null

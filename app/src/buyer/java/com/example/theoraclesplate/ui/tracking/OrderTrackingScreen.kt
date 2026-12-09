@@ -232,6 +232,50 @@ fun OrderTrackingScreen(
                             }
                         }
 
+                        if (!state.deliveryOtp.isNullOrBlank() && order.status !in setOf("DELIVERED", "CANCELLED", "REJECTED", "DELIVERY_FAILED")) {
+                            Spacer(modifier = Modifier.height(12.dp))
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "DELIVERY VERIFICATION OTP",
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                        Text(
+                                            text = state.deliveryOtp!!,
+                                            fontSize = 22.sp,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = Color.White,
+                                            letterSpacing = 4.sp
+                                        )
+                                        Text(
+                                            text = "Share with your delivery partner at handoff",
+                                            fontSize = 11.sp,
+                                            color = Color.White.copy(alpha = 0.65f)
+                                        )
+                                    }
+                                    TextButton(
+                                        enabled = !state.isOtpLoading,
+                                        onClick = { viewModel.refreshDeliveryOtp(orderId) }
+                                    ) {
+                                        Text(if (state.isOtpLoading) "..." else "Refresh")
+                                    }
+                                }
+                            }
+                        }
+
                         if (order.timeline.isNotEmpty()) {
                             Spacer(modifier = Modifier.height(12.dp))
                             Text("Timeline", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)

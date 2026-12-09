@@ -24,6 +24,8 @@ import javax.inject.Inject
 data class OrderTrackingState(
     val order: Order? = null,
     val tracking: OrderTrackingDto? = null,
+    val deliveryOtp: String? = null,
+    val isOtpLoading: Boolean = false,
     val connectionState: RealtimeConnectionState = RealtimeConnectionState.DISCONNECTED,
     val isLoading: Boolean = true,
     val error: String? = null
@@ -70,6 +72,19 @@ class OrderTrackingViewModel @Inject constructor(
         }
     }
 
+    fun refreshDeliveryOtp(orderId: String) {
+        viewModelScope.launch {
+            _state.value = _state.value.copy(isOtpLoading = true)
+            val otp = runCatching { platformV1Repository.generateDeliveryOtp(orderId).deliveryOtp }
+                .getOrNull()
+                ?.takeIf { it.isNotBlank() }
+            _state.value = _state.value.copy(
+                deliveryOtp = otp ?: _state.value.deliveryOtp,
+                isOtpLoading = false
+            )
+        }
+    }
+
     private suspend fun fetchOrderAndTracking(orderId: String): Boolean {
         return try {
             coroutineScope {
@@ -77,13 +92,22 @@ class OrderTrackingViewModel @Inject constructor(
                 val trackingDeferred = async { runCatching { platformV1Repository.getOrderTracking(orderId) }.getOrNull() }
                 val order = orderDeferred.await()
                 val tracking = trackingDeferred.await() ?: _state.value.tracking
+                val isTerminal = order.status in setOf("DELIVERED", "CANCELLED", "REJECTED", "DELIVERY_FAILED")
+                val currentOtp = when {
+                    isTerminal -> null
+                    !_state.value.deliveryOtp.isNullOrBlank() -> _state.value.deliveryOtp
+                    else -> runCatching { platformV1Repository.generateDeliveryOtp(orderId).deliveryOtp }
+                        .getOrNull()
+                        ?.takeIf { it.isNotBlank() }
+                }
                 _state.value = _state.value.copy(
                     order = order,
                     tracking = tracking,
+                    deliveryOtp = currentOtp,
                     isLoading = false,
                     error = null
                 )
-                order.status in setOf("DELIVERED", "CANCELLED", "REJECTED")
+                isTerminal
             }
         } catch (e: Exception) {
             _state.value = _state.value.copy(

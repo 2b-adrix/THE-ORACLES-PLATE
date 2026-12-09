@@ -89,7 +89,7 @@ class DeliveryDashboardViewModelTest {
         coEvery { platformV1Repository.getAssignmentHistory() } returns emptyList()
         coEvery { platformV1Repository.getDeliveryEarnings() } returns earnings
         coEvery { platformV1Repository.acceptAssignment("asg-1") } returns offer.copy(status = "ACCEPTED")
-        coEvery { platformV1Repository.completeDelivery("ord-1", 320.0) } returns Order(orderId = "ord-1", status = "DELIVERED")
+        coEvery { platformV1Repository.completeDelivery("ord-1", "482910", 320.0) } returns Order(orderId = "ord-1", status = "DELIVERED")
 
         val vm = DeliveryDashboardViewModel(
             platformV1Repository,
@@ -107,8 +107,14 @@ class DeliveryDashboardViewModelTest {
         advanceUntilIdle()
         coVerify(exactly = 1) { platformV1Repository.acceptAssignment("asg-1") }
 
-        vm.completeDelivery("ord-1", 320.0)
+        // Blank or non-6-digit OTP must be rejected client-side without calling repository
+        vm.completeDelivery("ord-1", "", 320.0)
         advanceUntilIdle()
-        coVerify(exactly = 1) { platformV1Repository.completeDelivery("ord-1", 320.0) }
+        coVerify(exactly = 0) { platformV1Repository.completeDelivery(any(), any(), any()) }
+        assertTrue(vm.state.value.errorMessage?.contains("6-digit delivery OTP") == true)
+
+        vm.completeDelivery("ord-1", "482910", 320.0)
+        advanceUntilIdle()
+        coVerify(exactly = 1) { platformV1Repository.completeDelivery("ord-1", "482910", 320.0) }
     }
 }

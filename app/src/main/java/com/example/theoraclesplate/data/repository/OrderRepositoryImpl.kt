@@ -32,7 +32,9 @@ class OrderRepositoryImpl @Inject constructor(
             "PREPARING" -> platformV1Repository.sellerMarkPreparing(orderId)
             "READY", "READY_FOR_PICKUP" -> platformV1Repository.sellerMarkReady(orderId)
             "PICKED_UP", "OUT_FOR_DELIVERY" -> platformV1Repository.confirmPickup(orderId)
-            "DELIVERED", "COMPLETED" -> platformV1Repository.completeDelivery(orderId, null)
+            "DELIVERED", "COMPLETED" -> throw IllegalArgumentException(
+                "Customer delivery OTP is required to complete delivery"
+            )
             "CANCELLED" -> platformV1Repository.cancelOrder(orderId)
             else -> throw IllegalArgumentException("Unsupported order status transition: $newStatus")
         }

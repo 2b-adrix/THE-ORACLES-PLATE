@@ -1,5 +1,6 @@
 package com.example.theoraclesplate.data.remote
 
+import androidx.annotation.VisibleForTesting
 import com.example.theoraclesplate.BuildConfig
 import com.example.theoraclesplate.data.local.TokenManager
 import com.example.theoraclesplate.model.AuthResponse
@@ -16,9 +17,13 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 @Singleton
-class TokenAuthenticator @Inject constructor(
-    private val tokenManager: TokenManager
+class TokenAuthenticator @VisibleForTesting internal constructor(
+    private val tokenManager: TokenManager,
+    private val baseUrl: String
 ) : Authenticator {
+
+    @Inject
+    constructor(tokenManager: TokenManager) : this(tokenManager, BuildConfig.API_BASE_URL)
 
     private val refreshClient = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
@@ -57,7 +62,7 @@ class TokenAuthenticator @Inject constructor(
                 return null
             }
 
-            val refreshUrl = BuildConfig.API_BASE_URL.trimEnd('/') + "/api/v1/auth/refresh"
+            val refreshUrl = baseUrl.trimEnd('/') + "/api/v1/auth/refresh"
             val jsonPayload = gson.toJson(mapOf("refreshToken" to refreshToken))
             val refreshRequest = Request.Builder()
                 .url(refreshUrl)

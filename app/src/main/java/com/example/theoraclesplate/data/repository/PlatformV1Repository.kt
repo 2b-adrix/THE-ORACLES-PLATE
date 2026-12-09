@@ -83,6 +83,9 @@ class PlatformV1Repository @Inject constructor(
     suspend fun cancelOrder(orderId: String, reason: String? = null): Order =
         wrapCall { api.cancelOrderV1(orderId, if (reason != null) mapOf("reason" to reason) else emptyMap()) }
 
+    suspend fun generateDeliveryOtp(orderId: String): DeliveryOtpDto =
+        wrapCall { api.generateDeliveryOtpV1(orderId) }
+
     // ─── Seller ──────────────────────────────────────────────────────────────
     suspend fun getSellerRestaurants(): List<RestaurantDto> = wrapCall { api.getSellerRestaurantsV1() }
 
@@ -140,8 +143,13 @@ class PlatformV1Repository @Inject constructor(
 
     suspend fun confirmPickup(orderId: String): Order = wrapCall { api.confirmPickupV1(orderId) }
 
-    suspend fun completeDelivery(orderId: String, codCollectedAmount: Double?): Order =
-        wrapCall { api.completeDeliveryV1(orderId, DeliveryCompleteRequest(codCollectedAmount = codCollectedAmount)) }
+    suspend fun completeDelivery(orderId: String, otp: String, codCollectedAmount: Double?): Order =
+        wrapCall {
+            api.completeDeliveryV1(
+                orderId,
+                DeliveryCompleteRequest(otp = otp.trim(), codCollectedAmount = codCollectedAmount)
+            )
+        }
 
     suspend fun getDeliveryEarnings(): DeliveryEarningsDto = wrapCall { api.getDeliveryEarningsV1() }
 

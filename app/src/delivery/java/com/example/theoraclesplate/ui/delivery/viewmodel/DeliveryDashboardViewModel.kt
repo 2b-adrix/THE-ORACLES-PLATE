@@ -260,11 +260,18 @@ class DeliveryDashboardViewModel @Inject constructor(
         }
     }
 
-    fun completeDelivery(orderId: String, codCollectedAmount: Double?) {
+    fun completeDelivery(orderId: String, otp: String, codCollectedAmount: Double?) {
+        val normalizedOtp = otp.trim()
+        if (!normalizedOtp.matches(Regex("^\\d{6}$"))) {
+            _state.value = _state.value.copy(
+                errorMessage = "Enter the 6-digit delivery OTP provided by the customer"
+            )
+            return
+        }
         viewModelScope.launch {
             _state.value = _state.value.copy(errorMessage = null)
             try {
-                platformV1Repository.completeDelivery(orderId, codCollectedAmount)
+                platformV1Repository.completeDelivery(orderId, normalizedOtp, codCollectedAmount)
                 loadDashboardData()
             } catch (e: Exception) {
                 _state.value = _state.value.copy(

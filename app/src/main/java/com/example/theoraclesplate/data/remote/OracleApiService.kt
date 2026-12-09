@@ -101,6 +101,9 @@ interface OracleApiService {
         @Body body: Map<String, String> = emptyMap()
     ): Order
 
+    @POST("api/v1/orders/{orderId}/delivery-otp")
+    suspend fun generateDeliveryOtpV1(@Path("orderId") orderId: String): DeliveryOtpDto
+
     // ─── Seller Restaurants, Menu & Orders v1 ────────────────────────────────
     @GET("api/v1/seller/restaurants")
     suspend fun getSellerRestaurantsV1(): List<RestaurantDto>

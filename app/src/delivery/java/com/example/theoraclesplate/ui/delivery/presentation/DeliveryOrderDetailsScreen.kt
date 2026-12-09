@@ -35,38 +35,57 @@ fun DeliveryOrderDetailsScreen(
         ?: state.activeAssignments.find { it.orderId == orderId }
         ?: state.completedAssignments.find { it.orderId == orderId }
 
-    var showCodDialog by remember { mutableStateOf(false) }
+    var showCompleteDialog by remember { mutableStateOf(false) }
 
-    if (showCodDialog && assignment != null) {
-        var collectedAmount by remember { mutableStateOf(String.format("%.2f", assignment.orderTotal)) }
+    if (showCompleteDialog && assignment != null) {
+        val isCodOrder = assignment.paymentMethod.equals("COD", ignoreCase = true)
+        var deliveryOtp by remember { mutableStateOf("") }
+        var collectedAmount by remember {
+            mutableStateOf(if (isCodOrder) String.format(Locale.US, "%.2f", assignment.orderTotal) else "")
+        }
+        val parsedAmount = if (isCodOrder) collectedAmount.toDoubleOrNull() else null
+        val isConfirmEnabled = deliveryOtp.length == 6 && (!isCodOrder || (parsedAmount != null && parsedAmount >= assignment.orderTotal))
+
         AlertDialog(
-            onDismissRequest = { showCodDialog = false },
-            title = { Text("Confirm COD Cash Collection") },
+            onDismissRequest = { showCompleteDialog = false },
+            title = { Text(if (isCodOrder) "Verify Delivery OTP & COD" else "Verify Delivery OTP") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Enter exact COD cash collected from ${assignment.buyerName}:")
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Ask ${assignment.buyerName} for the 6-digit delivery OTP shown in their app:")
                     OutlinedTextField(
-                        value = collectedAmount,
-                        onValueChange = { collectedAmount = it },
-                        label = { Text("Amount Collected (₹)") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        value = deliveryOtp,
+                        onValueChange = { input ->
+                            deliveryOtp = input.filter { it.isDigit() }.take(6)
+                        },
+                        label = { Text("6-Digit Delivery OTP") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         singleLine = true
                     )
+                    if (isCodOrder) {
+                        Text("Enter COD cash collected from ${assignment.buyerName}:")
+                        OutlinedTextField(
+                            value = collectedAmount,
+                            onValueChange = { collectedAmount = it },
+                            label = { Text("Amount Collected (₹)") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            singleLine = true
+                        )
+                    }
                 }
             },
             confirmButton = {
                 TextButton(
+                    enabled = isConfirmEnabled,
                     onClick = {
-                        val amt = collectedAmount.toDoubleOrNull()
-                        viewModel.completeDelivery(assignment.orderId, amt)
-                        showCodDialog = false
+                        viewModel.completeDelivery(assignment.orderId, deliveryOtp, parsedAmount)
+                        showCompleteDialog = false
                     }
                 ) {
                     Text("Confirm Delivered", fontWeight = FontWeight.Bold, color = Color(0xFF22C55E))
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showCodDialog = false }) { Text("Cancel") }
+                TextButton(onClick = { showCompleteDialog = false }) { Text("Cancel") }
             }
         )
     }
@@ -247,18 +266,12 @@ fun DeliveryOrderDetailsScreen(
                 }
             } else if (orderStatus in setOf("PICKED_UP", "OUT_FOR_DELIVERY")) {
                 Button(
-                    onClick = {
-                        if (assignment.paymentMethod.equals("COD", ignoreCase = true)) {
-                            showCodDialog = true
-                        } else {
-                            viewModel.completeDelivery(assignment.orderId, null)
-                        }
-                    },
+                    onClick = { showCompleteDialog = true },
                     modifier = Modifier.fillMaxWidth().height(54.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF22C55E)),
                     shape = RoundedCornerShape(14.dp)
                 ) {
-                    Text("MARK DELIVERED", color = Color.White, fontWeight = FontWeight.Bold)
+                    Text("VERIFY OTP & MARK DELIVERED", color = Color.White, fontWeight = FontWeight.Bold)
                 }
             }
         }
