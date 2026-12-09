@@ -5,13 +5,17 @@ import com.example.theoraclesplate.data.local.TokenManager
 import com.example.theoraclesplate.data.remote.OracleApiService
 import com.example.theoraclesplate.domain.repository.AuthRepository
 import com.example.theoraclesplate.model.User
+import com.example.theoraclesplate.notifications.PushNotificationManager
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 class AuthRepositoryImpl @Inject constructor(
     private val api: OracleApiService,
-    private val tokenManager: TokenManager
+    private val tokenManager: TokenManager,
+    private val pushNotificationManager: PushNotificationManager
 ) : AuthRepository {
 
     companion object {
@@ -22,7 +26,7 @@ class AuthRepositoryImpl @Inject constructor(
         return tokenManager.getUserId()
     }
 
-    override suspend fun login(email: String, pass: String): Any {
+    override suspend fun login(email: String, pass: String): Any = withContext(Dispatchers.IO) {
         val response = api.loginV1(
             mapOf(
                 "email" to email.trim(),
@@ -45,7 +49,8 @@ class AuthRepositoryImpl @Inject constructor(
         tokenManager.saveUserName(response.name)
         tokenManager.saveUserEmail(response.email)
         tokenManager.saveProfileImage(response.profileImage)
-        return response.uid
+        pushNotificationManager.syncCurrentTokenIfLoggedIn()
+        return@withContext response.uid
     }
 
     override suspend fun signup(email: String, pass: String, name: String, role: String): Flow<Result<Any>> = flow {
@@ -74,6 +79,7 @@ class AuthRepositoryImpl @Inject constructor(
                 tokenManager.saveUserName(response.name)
                 tokenManager.saveUserEmail(response.email)
                 tokenManager.saveProfileImage(response.profileImage)
+                pushNotificationManager.syncCurrentTokenIfLoggedIn()
                 emit(Result.success(response.uid))
             }
         } catch (e: Exception) {
@@ -83,6 +89,7 @@ class AuthRepositoryImpl @Inject constructor(
 
     override suspend fun logout() {
         try {
+            pushNotificationManager.unregisterCurrentToken()
             val refresh = tokenManager.getRefreshToken() ?: ""
             api.logoutV1(mapOf("refreshToken" to refresh))
         } catch (_: Exception) {
@@ -93,7 +100,36 @@ class AuthRepositoryImpl @Inject constructor(
     }
 
     override suspend fun loginWithGoogle(idToken: String): Flow<Result<Any>> = flow {
-        emit(Result.failure(UnsupportedOperationException("Google sign-in requires Firebase integration")))
+        try {
+            val response = withContext(Dispatchers.IO) {
+                api.loginWithGoogleV1(
+                    mapOf(
+                        "idToken" to idToken,
+                        "role" to BuildConfig.FLAVOR
+                    )
+                )
+            }
+            val accessToken = response.effectiveAccessToken()
+            if (accessToken.isBlank()) {
+                emit(Result.failure(IllegalStateException("Missing access token in Google login response")))
+                return@flow
+            }
+            tokenManager.saveToken(accessToken)
+            if (response.refreshToken.isNotBlank()) {
+                tokenManager.saveRefreshToken(response.refreshToken)
+            }
+            tokenManager.saveUserId(response.uid)
+            tokenManager.saveUserRole(response.role)
+            val rolesToSave = response.roles.ifEmpty { listOf(response.role) }
+            tokenManager.saveRoles(rolesToSave)
+            tokenManager.saveUserName(response.name)
+            tokenManager.saveUserEmail(response.email)
+            tokenManager.saveProfileImage(response.profileImage)
+            pushNotificationManager.syncCurrentTokenIfLoggedIn()
+            emit(Result.success(response.uid))
+        } catch (e: Exception) {
+            emit(Result.failure(e))
+        }
     }
 
     override suspend fun createUser(user: User, userId: String): Void? {

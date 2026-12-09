@@ -21,6 +21,9 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.coroutines.resume
 
+import android.location.LocationManager
+import androidx.core.location.LocationManagerCompat
+
 @Singleton
 class LocationProviderHelper @Inject constructor(
     @ApplicationContext private val context: Context
@@ -39,6 +42,11 @@ class LocationProviderHelper @Inject constructor(
             Manifest.permission.ACCESS_COARSE_LOCATION
         ) == PackageManager.PERMISSION_GRANTED
         return fine || coarse
+    }
+
+    fun isLocationServicesEnabled(): Boolean {
+        val manager = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager ?: return false
+        return LocationManagerCompat.isLocationEnabled(manager)
     }
 
     @SuppressLint("MissingPermission")

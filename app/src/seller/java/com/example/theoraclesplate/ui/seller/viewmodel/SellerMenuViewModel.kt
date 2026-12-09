@@ -1,5 +1,7 @@
 package com.example.theoraclesplate.ui.seller.viewmodel
 
+import android.content.Context
+import android.net.Uri
 import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateOf
 import androidx.lifecycle.ViewModel
@@ -9,6 +11,7 @@ import com.example.theoraclesplate.data.repository.PlatformV1Repository
 import com.example.theoraclesplate.model.FoodItem
 import com.example.theoraclesplate.model.UpsertFoodItemRequest
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.launch
@@ -45,7 +48,8 @@ sealed class SellerMenuEvent {
 @HiltViewModel
 class SellerMenuViewModel @Inject constructor(
     private val platformV1Repository: PlatformV1Repository,
-    private val tokenManager: TokenManager
+    private val tokenManager: TokenManager,
+    @ApplicationContext private val appContext: Context
 ) : ViewModel() {
 
     private val _state = mutableStateOf(SellerMenuState())
@@ -116,13 +120,19 @@ class SellerMenuViewModel @Inject constructor(
                     }
                     _state.value = state.value.copy(isAddingItem = true)
                     try {
+                        val rawImage = event.imageUrl?.trim().orEmpty()
+                        val resolvedImageUrl = if (rawImage.startsWith("content://") || rawImage.startsWith("file://")) {
+                            platformV1Repository.uploadMenuImage(appContext, Uri.parse(rawImage))
+                        } else {
+                            rawImage
+                        }
                         platformV1Repository.addSellerMenuItem(
                             restaurantId = restaurantId,
                             request = UpsertFoodItemRequest(
                                 name = state.value.name.trim(),
                                 description = state.value.description.trim(),
                                 price = parsedPrice,
-                                imageUrl = event.imageUrl.orEmpty(),
+                                imageUrl = resolvedImageUrl,
                                 category = state.value.category.ifBlank { "General" },
                                 isVeg = state.value.isVeg,
                                 isAvailable = true

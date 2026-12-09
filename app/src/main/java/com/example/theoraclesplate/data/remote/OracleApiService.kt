@@ -1,6 +1,7 @@
 package com.example.theoraclesplate.data.remote
 
 import com.example.theoraclesplate.model.*
+import okhttp3.MultipartBody
 import retrofit2.Response
 import retrofit2.http.*
 
@@ -13,11 +14,26 @@ interface OracleApiService {
     @POST("api/v1/auth/login")
     suspend fun loginV1(@Body request: Map<String, String>): AuthResponse
 
+    @POST("api/v1/auth/google")
+    suspend fun loginWithGoogleV1(@Body request: Map<String, String>): AuthResponse
+
     @POST("api/v1/auth/refresh")
     suspend fun refreshV1(@Body request: Map<String, String>): Response<AuthResponse>
 
     @POST("api/v1/auth/logout")
     suspend fun logoutV1(@Body request: Map<String, String>): Map<String, String>
+
+    @POST("api/v1/auth/forgot-password")
+    suspend fun forgotPasswordV1(@Body request: Map<String, String>): Map<String, String>
+
+    @POST("api/v1/auth/reset-password")
+    suspend fun resetPasswordV1(@Body request: Map<String, String>): Map<String, String>
+
+    @POST("api/v1/auth/resend-verification")
+    suspend fun resendVerificationV1(): Map<String, String>
+
+    @POST("api/v1/account/delete")
+    suspend fun deleteAccountV1(@Body request: Map<String, String>): Map<String, String>
 
     @POST("api/v1/auth/roles/request")
     suspend fun requestRoleV1(@Body request: Map<String, String>): User
@@ -119,6 +135,10 @@ interface OracleApiService {
 
     @GET("api/v1/seller/restaurants/{restaurantId}/menu")
     suspend fun getSellerRestaurantMenuV1(@Path("restaurantId") restaurantId: String): RestaurantDetailDto
+
+    @Multipart
+    @POST("api/v1/seller/media/upload")
+    suspend fun uploadSellerMenuImageV1(@Part file: MultipartBody.Part): MediaUploadResponse
 
     @POST("api/v1/seller/restaurants/{restaurantId}/menu")
     suspend fun addSellerMenuItemV1(
@@ -269,6 +289,9 @@ interface OracleApiService {
 
     @POST("api/v1/notifications/fcm-token")
     suspend fun registerFcmTokenV1(@Body request: RegisterFcmTokenRequest): Map<String, Any>
+
+    @DELETE("api/v1/notifications/fcm-token")
+    suspend fun unregisterFcmTokenV1(@Query("token") token: String? = null): Map<String, Any>
 
     @GET("api/v1/notifications")
     suspend fun getNotificationsV1(): NotificationListResponse

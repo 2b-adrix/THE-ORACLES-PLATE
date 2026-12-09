@@ -25,18 +25,42 @@ import com.example.theoraclesplate.R
 import com.example.theoraclesplate.ui.common.PremiumBackground
 import com.example.theoraclesplate.ui.profile.viewmodel.ProfileViewModel
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import com.example.theoraclesplate.ui.auth.presentation.DeleteAccountDialog
+import com.example.theoraclesplate.ui.auth.viewmodel.SessionViewModel
+
 @Composable
 fun ProfileScreen(
     navController: NavController,
-    viewModel: ProfileViewModel = hiltViewModel()
+    viewModel: ProfileViewModel = hiltViewModel(),
+    sessionViewModel: SessionViewModel = hiltViewModel()
 ) {
     val state by viewModel.state.collectAsState()
+    var showDeleteDialog by remember { mutableStateOf(false) }
+
+    if (showDeleteDialog) {
+        DeleteAccountDialog(
+            userEmail = state.userEmail,
+            onDismiss = { showDeleteDialog = false },
+            onDeleteAccount = { password, reason, onSuccess, onError ->
+                sessionViewModel.deleteAccount(password, reason, onSuccess, onError)
+            },
+            onAccountDeleted = {
+                showDeleteDialog = false
+                navController.navigate("login_screen") {
+                    popUpTo(0) { inclusive = true }
+                }
+            }
+        )
+    }
 
     PremiumBackground {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(24.dp),
+                .padding(24.dp)
+                .verticalScroll(rememberScrollState()),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Spacer(modifier = Modifier.height(40.dp))
@@ -78,15 +102,27 @@ fun ProfileScreen(
             ProfileMenuItem(Icons.AutoMirrored.Filled.ExitToApp, "Logout") {
                 viewModel.logout()
                 navController.navigate("login_screen") {
-                    popUpTo("home") { inclusive = true }
+                    popUpTo(0) { inclusive = true }
                 }
+            }
+            ProfileMenuItem(
+                icon = Icons.Default.DeleteForever,
+                title = "Delete Account",
+                tint = Color(0xFFEF4444)
+            ) {
+                showDeleteDialog = true
             }
         }
     }
 }
 
 @Composable
-fun ProfileMenuItem(icon: ImageVector, title: String, onClick: () -> Unit) {
+fun ProfileMenuItem(
+    icon: ImageVector,
+    title: String,
+    tint: Color = Color.White,
+    onClick: () -> Unit
+) {
     Card(
         onClick = onClick,
         modifier = Modifier
@@ -100,9 +136,9 @@ fun ProfileMenuItem(icon: ImageVector, title: String, onClick: () -> Unit) {
                 .padding(16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(icon, contentDescription = title, tint = Color.White)
+            Icon(icon, contentDescription = title, tint = tint)
             Spacer(modifier = Modifier.width(16.dp))
-            Text(text = title, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+            Text(text = title, color = tint, fontSize = 16.sp, fontWeight = FontWeight.Medium)
         }
     }
 }

@@ -45,6 +45,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavController
+import com.example.theoraclesplate.BuildConfig
 import com.example.theoraclesplate.R
 import com.example.theoraclesplate.ui.common.AnimatedCircleBackground
 import com.example.theoraclesplate.ui.auth.viewmodel.SellerAuthEvent
@@ -88,8 +89,7 @@ fun SellerSignupScreen(navController: NavController, viewModel: SellerAuthViewMo
         state = state,
         onEvent = viewModel::onEvent,
         onSignInWithGoogle = {
-            // TODO: Implement Google Sign-In when google-services.json is configured
-            Toast.makeText(context, "Google Sign-In not yet configured", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, "Google Sign-In is not configured for this build", Toast.LENGTH_SHORT).show()
         }
     )
 }
@@ -171,16 +171,18 @@ fun SellerSignupScreenContent(
                         Text(text = "Sign Up")
                     }
 
-                    Spacer(modifier = Modifier.height(16.dp))
+                    if (BuildConfig.GOOGLE_SIGN_IN_ENABLED) {
+                        Spacer(modifier = Modifier.height(16.dp))
 
-                    OutlinedButton(
-                        onClick = onSignInWithGoogle,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(painter = painterResource(id = R.drawable.google_icon_1), contentDescription = "Google sign in", tint = Color.Unspecified)
-                            Spacer(modifier = Modifier.size(8.dp))
-                            Text(text = "Sign in with Google")
+                        OutlinedButton(
+                            onClick = onSignInWithGoogle,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(painter = painterResource(id = R.drawable.google_icon_1), contentDescription = "Google sign in", tint = Color.Unspecified)
+                                Spacer(modifier = Modifier.size(8.dp))
+                                Text(text = "Sign in with Google")
+                            }
                         }
                     }
                 }

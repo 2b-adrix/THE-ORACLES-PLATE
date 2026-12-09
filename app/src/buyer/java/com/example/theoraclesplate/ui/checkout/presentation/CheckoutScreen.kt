@@ -2,8 +2,12 @@ package com.example.theoraclesplate.ui.checkout.presentation
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.net.Uri
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Toast
@@ -463,7 +467,34 @@ private fun RazorpayWebViewDialog(
                         WebView(context).apply {
                             settings.javaScriptEnabled = true
                             settings.domStorageEnabled = true
-                            webViewClient = WebViewClient()
+                            settings.javaScriptCanOpenWindowsAutomatically = false
+                            webViewClient = object : WebViewClient() {
+                                override fun shouldOverrideUrlLoading(
+                                    view: WebView?,
+                                    request: WebResourceRequest?
+                                ): Boolean {
+                                    val url = request?.url?.toString() ?: return false
+                                    if (url.startsWith("http://") || url.startsWith("https://")) {
+                                        return false
+                                    }
+                                    return try {
+                                        val intent = if (url.startsWith("intent://")) {
+                                            Intent.parseUri(url, Intent.URI_INTENT_SCHEME)
+                                        } else {
+                                            Intent(Intent.ACTION_VIEW, Uri.parse(url))
+                                        }
+                                        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                        context.startActivity(intent)
+                                        true
+                                    } catch (_: ActivityNotFoundException) {
+                                        post { onFailure("No UPI or payment app installed to handle this request.") }
+                                        true
+                                    } catch (_: Exception) {
+                                        post { onFailure("Unable to open external payment app.") }
+                                        true
+                                    }
+                                }
+                            }
                             webChromeClient = WebChromeClient()
                             addJavascriptInterface(
                                 object {
