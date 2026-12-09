@@ -8,6 +8,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.example.theoraclesplate.notifications.NotificationPermissionAndTokenSync
 import com.example.theoraclesplate.seller.ui.auth.presentation.SellerLoginScreen
 import com.example.theoraclesplate.seller.ui.auth.presentation.SellerSignupScreen
 import com.example.theoraclesplate.ui.auth.viewmodel.SessionViewModel
@@ -40,6 +41,7 @@ fun SellerNavGraph() {
 
         // Main Seller Hub (Housing 5 Tabs: Home, Orders, Menu, Earnings, More)
         composable("seller_dashboard") {
+            NotificationPermissionAndTokenSync(sessionViewModel.pushNotificationManager)
             SellerMainScreen(
                 tokenManager = tokenManager,
                 onNavigateToAddMenuItem = { navController.navigate("add_menu_item") },

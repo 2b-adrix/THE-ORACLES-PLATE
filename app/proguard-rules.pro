@@ -1,47 +1,47 @@
-# Add project specific ProGuard rules here.
-# You can control the set of applied configuration files using the
-# proguardFiles setting in build.gradle.
-#
-# For more details, see
-#   http://developer.android.com/guide/developing/tools/proguard.html
+# R8 / ProGuard rules for THE ORACLE'S PLATE (Buyer, Seller, Delivery, Admin)
 
-# If your project uses WebView with JS, uncomment the following
-# and specify the fully qualified class name to the JavaScript interface
-# class:
-#-keepclassmembers class fqcn.of.javascript.interface.for.webview {
-#   public *;
-#}
-
-# Uncomment this to preserve the line number information for
-# debugging stack traces.
-#-keepattributes SourceFile,LineNumberTable
-
-# If you keep the line number information, uncomment this to
-# hide the original source file name.
-#-renamesourcefileattribute SourceFile
-
-# Keep all data classes & annotations for Retrofit / Gson / WebSocket
+# Preserve Retrofit / Gson / WebSocket metadata and annotations
 -keepattributes Signature,InnerClasses,EnclosingMethod,RuntimeVisibleAnnotations,RuntimeVisibleParameterAnnotations
 -keep class com.example.theoraclesplate.model.** { *; }
+-keep class com.example.theoraclesplate.data.remote.** { *; }
 -keep class com.example.theoraclesplate.data.realtime.** { *; }
 -keep class * extends kotlin.coroutines.jvm.internal.SuspendLambda
 -keep class kotlin.Metadata { *; }
+
+# Retrofit & Gson
+-keepclassmembers,allowshrinking,allowobfuscation interface * {
+    @retrofit2.http.* <methods>;
+}
+-keepattributes *Annotation*
+-keepclassmembers class * {
+    @com.google.gson.annotations.SerializedName <fields>;
+}
 
 # Keep WebView JavascriptInterface methods (Razorpay Checkout bridge)
 -keepclassmembers class * {
     @android.webkit.JavascriptInterface <methods>;
 }
 
-# Hilt
+# Hilt & ViewModel
 -keep class * extends androidx.lifecycle.ViewModel
 -keep class * implements dagger.hilt.EntryPoint
 -keep class * implements dagger.hilt.InstallIn
 -keep @dagger.hilt.InstallIn class *
 -keep @dagger.hilt.DefineComponent class *
 
-# Firebase
+# EncryptedSharedPreferences & Tink
+-keep class androidx.security.crypto.** { *; }
+-keep class com.google.crypto.tink.** { *; }
+-dontwarn com.google.crypto.tink.**
+
+# Firebase Messaging & Crashlytics
 -keep class com.google.firebase.** { *; }
 -keep class org.json.JSONObject { *; }
+
+# osmdroid
+-keep class org.osmdroid.** { *; }
+-dontwarn org.osmdroid.**
+-dontwarn org.apache.http.**
 
 # Coil
 -keep class coil.memory.MemoryCache { *; }

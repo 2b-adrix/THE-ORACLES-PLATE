@@ -6,6 +6,7 @@ import com.example.theoraclesplate.data.local.TokenManager
 import com.example.theoraclesplate.data.location.LocationProviderHelper
 import com.example.theoraclesplate.data.realtime.RealtimeEventClient
 import com.example.theoraclesplate.data.repository.PlatformV1Repository
+import com.example.theoraclesplate.model.CityDto
 import com.example.theoraclesplate.model.DeliveryAssignmentDto
 import com.example.theoraclesplate.model.DeliveryEarningsDto
 import com.example.theoraclesplate.model.DeliveryPayoutDto
@@ -45,6 +46,8 @@ data class DeliveryDashboardState(
     val totalDeliveries: Int = 0,
     val vehicleDetails: String = "Not configured",
     val licenseNumber: String = "Not submitted",
+    val availableCities: List<CityDto> = emptyList(),
+    val isUpdatingCity: Boolean = false,
     val isLoading: Boolean = false,
     val errorMessage: String? = null
 )
@@ -102,6 +105,7 @@ class DeliveryDashboardViewModel @Inject constructor(
                 val earnings = platformV1Repository.getDeliveryEarnings()
                 val payouts = runCatching { platformV1Repository.getDeliveryPayouts() }.getOrDefault(emptyList())
                 val ledger = runCatching { platformV1Repository.getDeliveryFinanceLedger() }.getOrDefault(emptyList())
+                val cities = runCatching { platformV1Repository.getActiveCities() }.getOrDefault(emptyList())
 
                 val vehicleText = listOfNotNull(
                     profile.vehicleType?.takeIf { it.isNotBlank() },
@@ -121,6 +125,7 @@ class DeliveryDashboardViewModel @Inject constructor(
                     earnings = earnings,
                     payouts = payouts,
                     ledgerEntries = ledger,
+                    availableCities = cities,
                     todayDeliveriesCount = earnings.completedDeliveries,
                     todayEarnings = earnings.grossEarnings,
                     totalEarnings = earnings.grossEarnings,
@@ -150,8 +155,10 @@ class DeliveryDashboardViewModel @Inject constructor(
 
     fun hasLocationPermission(): Boolean = locationProviderHelper.hasLocationPermission()
 
+    fun isLocationServicesEnabled(): Boolean = locationProviderHelper.isLocationServicesEnabled()
+
     fun startLiveLocationTracking() {
-        if (!_state.value.isOnline) return
+        if (!_state.value.isOnline && _state.value.activeAssignments.isEmpty()) return
         if (!locationProviderHelper.hasLocationPermission()) return
         if (locationTrackingJob?.isActive == true) return
 
@@ -213,6 +220,31 @@ class DeliveryDashboardViewModel @Inject constructor(
             } catch (e: Exception) {
                 _state.value = _state.value.copy(
                     errorMessage = e.message ?: "Unable to update online status"
+                )
+            }
+        }
+    }
+
+    fun updateServiceCity(cityId: String) {
+        val current = _state.value.profile
+        viewModelScope.launch {
+            _state.value = _state.value.copy(isUpdatingCity = true, errorMessage = null)
+            try {
+                val updated = platformV1Repository.updateDeliveryStatus(
+                    isOnline = _state.value.isOnline,
+                    lat = current?.currentLat,
+                    lng = current?.currentLng,
+                    cityId = cityId
+                )
+                _state.value = _state.value.copy(
+                    profile = updated,
+                    isUpdatingCity = false
+                )
+                loadDashboardData()
+            } catch (e: Exception) {
+                _state.value = _state.value.copy(
+                    isUpdatingCity = false,
+                    errorMessage = e.message ?: "Unable to update service city"
                 )
             }
         }

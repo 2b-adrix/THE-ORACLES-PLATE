@@ -95,6 +95,7 @@ fun OrderTrackingScreen(
                     customerLng = customerLng,
                     pickupLat = pickupLat,
                     pickupLng = pickupLng,
+                    routeToPickupFirst = order.status.equals("READY_FOR_PICKUP", ignoreCase = true),
                     modifier = Modifier.fillMaxSize()
                 )
 

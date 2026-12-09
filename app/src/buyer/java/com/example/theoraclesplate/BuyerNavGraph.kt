@@ -11,6 +11,7 @@ import androidx.navigation.navArgument
 import com.example.theoraclesplate.buyer.ui.auth.LoginScreen
 import com.example.theoraclesplate.buyer.ui.auth.SignUpScreen
 import com.example.theoraclesplate.buyer.ui.tracking.OrderTrackingScreen
+import com.example.theoraclesplate.notifications.NotificationPermissionAndTokenSync
 import com.example.theoraclesplate.ui.auth.viewmodel.SessionViewModel
 import com.example.theoraclesplate.ui.cart.presentation.CartScreen
 import com.example.theoraclesplate.ui.checkout.presentation.CheckoutScreen
@@ -40,7 +41,10 @@ fun BuyerNavGraph() {
         composable("splash") { SplashScreen(navController) }
         composable("login_screen") { LoginScreen(navController) }
         composable("signup") { SignUpScreen(navController) }
-        composable("home") { MainScreen(navController) }
+        composable("home") {
+            NotificationPermissionAndTokenSync(sessionViewModel.pushNotificationManager)
+            MainScreen(navController)
+        }
         composable("history") { HistoryScreen(navController) }
         composable("profile") { ProfileScreen(navController) }
         composable("edit_profile") { EditProfileScreen(navController) }

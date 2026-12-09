@@ -52,6 +52,7 @@ fun DeliveryMapScreen(
             customerLng = dropLng,
             pickupLat = pickupLat,
             pickupLng = pickupLng,
+            routeToPickupFirst = active?.orderStatus.equals("READY_FOR_PICKUP", ignoreCase = true),
             modifier = Modifier.fillMaxSize()
         )
 
@@ -90,7 +91,7 @@ fun DeliveryMapScreen(
                         onClick = {
                             val gmmIntentUri = Uri.parse("google.navigation:q=$dropLat,$dropLng")
                             val mapIntent = Intent(Intent.ACTION_VIEW, gmmIntentUri)
-                            context.startActivity(mapIntent)
+                            runCatching { context.startActivity(mapIntent) }
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                         shape = RoundedCornerShape(12.dp)

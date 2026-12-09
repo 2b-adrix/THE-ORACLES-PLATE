@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavController
 import androidx.navigation.compose.rememberNavController
+import com.example.theoraclesplate.BuildConfig
 import com.example.theoraclesplate.R
 import com.example.theoraclesplate.ui.common.AnimatedCircleBackground
 import com.example.theoraclesplate.ui.auth.viewmodel.DeliveryAuthEvent
@@ -101,8 +102,7 @@ fun DeliverySignupScreen(navController: NavController, viewModel: DeliveryAuthVi
             state = state,
             onEvent = viewModel::onEvent,
             onSignInWithGoogle = {
-                // TODO: Implement Google Sign-In when google-services.json is configured
-                Toast.makeText(context, "Google Sign-In not yet configured", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, "Google Sign-In is not configured for this build", Toast.LENGTH_SHORT).show()
             },
             modifier = Modifier.padding(padding)
         )
@@ -178,16 +178,18 @@ fun DeliverySignupScreenContent(
                 Text(text = "Sign Up")
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            if (BuildConfig.GOOGLE_SIGN_IN_ENABLED) {
+                Spacer(modifier = Modifier.height(16.dp))
 
-            OutlinedButton(
-                onClick = onSignInWithGoogle,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(painter = painterResource(id = R.drawable.google_icon_1), contentDescription = "Google sign in", tint = Color.Unspecified)
-                    Spacer(modifier = Modifier.size(8.dp))
-                    Text(text = "Sign in with Google")
+                OutlinedButton(
+                    onClick = onSignInWithGoogle,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(painter = painterResource(id = R.drawable.google_icon_1), contentDescription = "Google sign in", tint = Color.Unspecified)
+                        Spacer(modifier = Modifier.size(8.dp))
+                        Text(text = "Sign in with Google")
+                    }
                 }
             }
         }

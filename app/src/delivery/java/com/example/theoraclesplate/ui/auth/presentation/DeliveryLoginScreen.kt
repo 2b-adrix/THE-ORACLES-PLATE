@@ -40,18 +40,25 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavController
-import com.example.theoraclesplate.ui.common.AnimatedCircleBackground
+import com.example.theoraclesplate.ui.auth.presentation.ForgotPasswordDialog
 import com.example.theoraclesplate.ui.auth.viewmodel.DeliveryAuthEvent
 import com.example.theoraclesplate.ui.auth.viewmodel.DeliveryAuthState
 import com.example.theoraclesplate.ui.auth.viewmodel.DeliveryAuthViewModel
+import com.example.theoraclesplate.ui.auth.viewmodel.SessionViewModel
+import com.example.theoraclesplate.ui.common.AnimatedCircleBackground
 import com.example.theoraclesplate.ui.theme.THEORACLESPLATETheme
 import kotlinx.coroutines.flow.collectLatest
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DeliveryLoginScreen(navController: NavController, viewModel: DeliveryAuthViewModel = hiltViewModel()) {
+fun DeliveryLoginScreen(
+    navController: NavController,
+    viewModel: DeliveryAuthViewModel = hiltViewModel(),
+    sessionViewModel: SessionViewModel = hiltViewModel()
+) {
     val state = viewModel.state.value
     val context = LocalContext.current
+    var showForgotDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(key1 = true) {
         viewModel.eventFlow.collectLatest { event ->
@@ -79,9 +86,23 @@ fun DeliveryLoginScreen(navController: NavController, viewModel: DeliveryAuthVie
         }
     }
 
+    if (showForgotDialog) {
+        ForgotPasswordDialog(
+            initialEmail = state.email,
+            onDismiss = { showForgotDialog = false },
+            onRequestReset = { email -> sessionViewModel.requestPasswordReset(email) },
+            onConfirmReset = { token, newPass ->
+                val msg = sessionViewModel.confirmPasswordReset(token, newPass)
+                Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                msg
+            }
+        )
+    }
+
     DeliveryLoginScreenContent(
         state = state,
         onEvent = viewModel::onEvent,
+        onForgotPassword = { showForgotDialog = true },
         onNavigateToSignup = { navController.navigate("delivery_signup") }
     )
 }
@@ -91,6 +112,7 @@ fun DeliveryLoginScreen(navController: NavController, viewModel: DeliveryAuthVie
 fun DeliveryLoginScreenContent(
     state: DeliveryAuthState,
     onEvent: (DeliveryAuthEvent) -> Unit,
+    onForgotPassword: () -> Unit = {},
     onNavigateToSignup: () -> Unit
 ) {
     var passwordVisible by remember { mutableStateOf(false) }
@@ -155,7 +177,13 @@ fun DeliveryLoginScreenContent(
                     Text(text = "Login")
                 }
 
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(8.dp))
+
+                TextButton(onClick = onForgotPassword) {
+                    Text(text = "Forgot Password?")
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
 
                 TextButton(onClick = onNavigateToSignup) {
                     Text(text = "Don't have an account? Sign up")
