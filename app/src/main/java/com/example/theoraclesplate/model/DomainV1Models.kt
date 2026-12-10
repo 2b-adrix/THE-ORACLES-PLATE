@@ -498,3 +498,10 @@ data class RestaurantReviewsSummaryDto(
     val reviewCount: Int = 0,
     val reviews: List<OrderReviewDto> = emptyList()
 )
+
+data class MediaUploadResponse(
+    val fileName: String = "",
+    val relativePath: String = "",
+    val imageUrl: String = "",
+    val sizeBytes: Long = 0L
+)

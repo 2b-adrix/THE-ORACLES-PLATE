@@ -1,6 +1,8 @@
 package com.example.theoraclesplate.ui.delivery.presentation
 
 import android.Manifest
+import android.content.Intent
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -17,6 +19,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -30,6 +33,55 @@ fun DeliveryDashboardScreen(
     onNavigateToOrderDetails: (String) -> Unit
 ) {
     val state by viewModel.state.collectAsState()
+    val context = LocalContext.current
+    var showCityDialog by remember { mutableStateOf(false) }
+    var showLocationDisclosureDialog by remember { mutableStateOf(false) }
+
+    if (showCityDialog) {
+        AlertDialog(
+            onDismissRequest = { showCityDialog = false },
+            title = { Text("Select Service City") },
+            text = {
+                if (state.availableCities.isEmpty()) {
+                    Text("No active service cities available.")
+                } else {
+                    Column(
+                        modifier = Modifier.verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        state.availableCities.forEach { city ->
+                            val isSelected = city.id == state.profile?.cityId
+                            OutlinedButton(
+                                onClick = {
+                                    viewModel.updateServiceCity(city.id)
+                                    showCityDialog = false
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(10.dp),
+                                colors = ButtonDefaults.outlinedButtonColors(
+                                    containerColor = if (isSelected) Color(0xFF22C55E).copy(alpha = 0.16f) else Color.Transparent
+                                )
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text("${city.name}${if (city.state.isNotBlank()) ", ${city.state}" else ""}")
+                                    if (isSelected) {
+                                        Icon(Icons.Default.Check, contentDescription = "Selected", tint = Color(0xFF22C55E))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showCityDialog = false }) { Text("Close") }
+            }
+        )
+    }
 
     val locationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
@@ -45,12 +97,50 @@ fun DeliveryDashboardScreen(
         }
     }
 
+    if (showLocationDisclosureDialog) {
+        AlertDialog(
+            onDismissRequest = { showLocationDisclosureDialog = false },
+            title = {
+                Text(
+                    text = "Location Access for Live Delivery Dispatch",
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Text(
+                    text = "The Oracle's Plate Delivery collects location data to match you with nearby restaurant pickups and share live delivery progress with buyers while you are online or completing an active delivery, including when the app runs in the background with an active notification.",
+                    fontSize = 13.sp
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showLocationDisclosureDialog = false
+                        locationPermissionLauncher.launch(
+                            arrayOf(
+                                Manifest.permission.ACCESS_FINE_LOCATION,
+                                Manifest.permission.ACCESS_COARSE_LOCATION
+                            )
+                        )
+                    }
+                ) {
+                    Text("Continue & Grant")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showLocationDisclosureDialog = false }) {
+                    Text("Not Now")
+                }
+            }
+        )
+    }
+
     LaunchedEffect(Unit) {
         viewModel.loadDashboardData()
     }
 
-    LaunchedEffect(state.isOnline) {
-        if (state.isOnline) {
+    LaunchedEffect(state.isOnline, state.activeAssignments.size) {
+        if (state.isOnline || state.activeAssignments.isNotEmpty()) {
             viewModel.startLiveLocationTracking()
         }
     }
@@ -160,12 +250,7 @@ fun DeliveryDashboardScreen(
                 Button(
                     onClick = {
                         if (!state.isOnline && !viewModel.hasLocationPermission()) {
-                            locationPermissionLauncher.launch(
-                                arrayOf(
-                                    Manifest.permission.ACCESS_FINE_LOCATION,
-                                    Manifest.permission.ACCESS_COARSE_LOCATION
-                                )
-                            )
+                            showLocationDisclosureDialog = true
                         } else {
                             viewModel.toggleOnlineStatus()
                         }
@@ -180,6 +265,117 @@ fun DeliveryDashboardScreen(
                         text = if (state.isOnline) "GO OFFLINE" else "GO ONLINE",
                         fontWeight = FontWeight.Bold,
                         color = Color.White,
+                        fontSize = 12.sp
+                    )
+                }
+            }
+        }
+
+        if (!viewModel.hasLocationPermission() || !viewModel.isLocationServicesEnabled()) {
+            Spacer(modifier = Modifier.height(10.dp))
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(14.dp),
+                colors = CardDefaults.cardColors(containerColor = Color(0xFF422006))
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = if (!viewModel.hasLocationPermission()) {
+                                "Location permission needed"
+                            } else {
+                                "Device GPS is disabled"
+                            },
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 12.sp,
+                            color = Color(0xFFFBBF24)
+                        )
+                        Text(
+                            text = if (!viewModel.hasLocationPermission()) {
+                                "Required to go online and stream live delivery coordinates."
+                            } else {
+                                "Enable device location services for accurate dispatch & tracking."
+                            },
+                            fontSize = 11.sp,
+                            color = Color.White.copy(alpha = 0.8f)
+                        )
+                    }
+                    TextButton(
+                        onClick = {
+                            if (!viewModel.hasLocationPermission()) {
+                                showLocationDisclosureDialog = true
+                            } else {
+                                runCatching {
+                                    context.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
+                                }
+                            }
+                        }
+                    ) {
+                        Text(
+                            text = if (!viewModel.hasLocationPermission()) "GRANT" else "SETTINGS",
+                            color = Color(0xFF22C55E),
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 12.sp
+                        )
+                    }
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        val currentCityName = state.profile?.cityName?.takeIf { it.isNotBlank() }
+        val hasCity = !state.profile?.cityId.isNullOrBlank()
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(14.dp),
+            colors = CardDefaults.cardColors(
+                containerColor = if (hasCity) Color(0xFF1F2D4D) else Color(0xFF422006)
+            )
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                    Icon(
+                        Icons.Default.LocationCity,
+                        contentDescription = "Service City",
+                        tint = if (hasCity) Color(0xFF22C55E) else Color(0xFFF59E0B),
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Column {
+                        Text(
+                            text = "Service City",
+                            fontSize = 11.sp,
+                            color = Color.White.copy(alpha = 0.6f)
+                        )
+                        Text(
+                            text = currentCityName ?: "Unassigned — select city for offers",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (hasCity) Color.White else Color(0xFFFBBF24)
+                        )
+                    }
+                }
+                TextButton(
+                    onClick = { showCityDialog = true },
+                    enabled = !state.isUpdatingCity
+                ) {
+                    Text(
+                        text = if (hasCity) "CHANGE" else "SET CITY",
+                        color = Color(0xFF22C55E),
+                        fontWeight = FontWeight.Bold,
                         fontSize = 12.sp
                     )
                 }

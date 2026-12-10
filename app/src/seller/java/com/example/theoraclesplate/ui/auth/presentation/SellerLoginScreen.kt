@@ -41,25 +41,33 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavController
 import androidx.navigation.compose.rememberNavController
-import com.example.theoraclesplate.ui.common.AnimatedCircleBackground
+import com.example.theoraclesplate.ui.auth.presentation.ForgotPasswordDialog
 import com.example.theoraclesplate.ui.auth.viewmodel.SellerAuthEvent
 import com.example.theoraclesplate.ui.auth.viewmodel.SellerAuthState
 import com.example.theoraclesplate.ui.auth.viewmodel.SellerAuthViewModel
+import com.example.theoraclesplate.ui.auth.viewmodel.SessionViewModel
+import com.example.theoraclesplate.ui.common.AnimatedCircleBackground
 import com.example.theoraclesplate.ui.theme.THEORACLESPLATETheme
 import kotlinx.coroutines.flow.collectLatest
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SellerLoginScreen(navController: NavController, viewModel: SellerAuthViewModel = hiltViewModel()) {
+fun SellerLoginScreen(
+    navController: NavController,
+    viewModel: SellerAuthViewModel = hiltViewModel(),
+    sessionViewModel: SessionViewModel = hiltViewModel()
+) {
     val state = viewModel.state.value
     val context = LocalContext.current
+    var showForgotDialog by remember { mutableStateOf(false) }
 
-    LaunchedEffect(key1 = true) {
-        viewModel.eventFlow.collectLatest { event ->
+    LaunchedEffect(viewModel) {
+        viewModel.eventFlow.collect { event ->
             when (event) {
                 is SellerAuthViewModel.UiEvent.AuthSuccess -> {
                     navController.navigate("seller_dashboard") {
-                        popUpTo("seller_login") { inclusive = true }
+                        popUpTo(0) { inclusive = true }
+                        launchSingleTop = true
                     }
                 }
 
@@ -73,16 +81,31 @@ fun SellerLoginScreen(navController: NavController, viewModel: SellerAuthViewMod
 
                 is SellerAuthViewModel.UiEvent.LogoutSuccess -> {
                     navController.navigate("seller_login") {
-                        popUpTo("seller_login") { inclusive = true }
+                        popUpTo(0) { inclusive = true }
+                        launchSingleTop = true
                     }
                 }
             }
         }
     }
 
+    if (showForgotDialog) {
+        ForgotPasswordDialog(
+            initialEmail = state.email,
+            onDismiss = { showForgotDialog = false },
+            onRequestReset = { email -> sessionViewModel.requestPasswordReset(email) },
+            onConfirmReset = { token, newPass ->
+                val msg = sessionViewModel.confirmPasswordReset(token, newPass)
+                Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                msg
+            }
+        )
+    }
+
     SellerLoginScreenContent(
         state = state,
         onEvent = viewModel::onEvent,
+        onForgotPassword = { showForgotDialog = true },
         onNavigateToSignup = { navController.navigate("seller_signup") }
     )
 }
@@ -92,6 +115,7 @@ fun SellerLoginScreen(navController: NavController, viewModel: SellerAuthViewMod
 fun SellerLoginScreenContent(
     state: SellerAuthState,
     onEvent: (SellerAuthEvent) -> Unit,
+    onForgotPassword: () -> Unit = {},
     onNavigateToSignup: () -> Unit
 ) {
     var passwordVisible by remember { mutableStateOf(false) }
@@ -156,7 +180,13 @@ fun SellerLoginScreenContent(
                     Text(text = "Login")
                 }
 
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(8.dp))
+
+                TextButton(onClick = onForgotPassword) {
+                    Text(text = "Forgot Password?")
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
 
                 TextButton(onClick = onNavigateToSignup) {
                     Text(text = "Don't have an account? Sign up")

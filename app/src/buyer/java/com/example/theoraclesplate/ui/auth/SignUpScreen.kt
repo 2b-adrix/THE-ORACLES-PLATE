@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavController
 import androidx.navigation.compose.rememberNavController
+import com.example.theoraclesplate.BuildConfig
 import com.example.theoraclesplate.R
 import com.example.theoraclesplate.ui.common.PremiumBackground
 import com.example.theoraclesplate.ui.auth.viewmodel.LoginEvent
@@ -49,20 +50,32 @@ fun SignUpScreen(navController: NavController, viewModel: LoginViewModel = hiltV
     val state = viewModel.state.value
     val context = LocalContext.current
 
-    LaunchedEffect(key1 = true) {
-        viewModel.eventFlow.collectLatest { event ->
+    LaunchedEffect(viewModel) {
+        viewModel.eventFlow.collect { event ->
             when (event) {
                 is LoginViewModel.UiEvent.ShowSnackbar -> {
                     Toast.makeText(context, event.message, Toast.LENGTH_SHORT).show()
                 }
+                is LoginViewModel.UiEvent.PendingApproval -> {
+                    Toast.makeText(context, event.message, Toast.LENGTH_LONG).show()
+                    if (!navController.popBackStack("login_screen", inclusive = false)) {
+                        navController.navigate("login_screen") {
+                            popUpTo("signup") { inclusive = true }
+                            launchSingleTop = true
+                        }
+                    }
+                }
                 is LoginViewModel.UiEvent.SignupSuccess -> {
-                    navController.navigate("login_screen") {
-                        popUpTo("signup") { inclusive = true }
+                    Toast.makeText(context, "Account created! Welcome to The Oracle's Plate", Toast.LENGTH_SHORT).show()
+                    navController.navigate("home") {
+                        popUpTo(0) { inclusive = true }
+                        launchSingleTop = true
                     }
                 }
                 is LoginViewModel.UiEvent.LoginSuccess -> {
                     navController.navigate("home") {
-                        popUpTo("signup") { inclusive = true }
+                        popUpTo(0) { inclusive = true }
+                        launchSingleTop = true
                     }
                 }
             }
@@ -73,10 +86,13 @@ fun SignUpScreen(navController: NavController, viewModel: LoginViewModel = hiltV
         state = state,
         onEvent = viewModel::onEvent,
         onSignInWithGoogle = {
-            // TODO: Implement Google Sign-In when google-services.json is configured
-            Toast.makeText(context, "Google Sign-In not yet configured", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, "Google Sign-In is not configured for this build", Toast.LENGTH_SHORT).show()
         },
-        onNavigateToLogin = { navController.navigate("login_screen") }
+        onNavigateToLogin = {
+            if (!navController.popBackStack("login_screen", inclusive = false)) {
+                navController.navigate("login_screen") { launchSingleTop = true }
+            }
+        }
     )
 }
 
@@ -90,9 +106,7 @@ fun SignUpScreenContent(
 ) {
     var passwordVisible by remember { mutableStateOf(false) }
     val isPasswordValid = state.password.length >= 6
-
-    var isRoleDropdownExpanded by remember { mutableStateOf(false) }
-    val roles = listOf("buyer", "seller", "delivery")
+    val canSubmit = state.name.isNotBlank() && state.email.isNotBlank() && isPasswordValid && !state.isLoading
 
     PremiumBackground {
         Column(
@@ -159,77 +173,36 @@ fun SignUpScreenContent(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
                 )
 
-                Spacer(modifier = Modifier.height(16.dp))
-
-                ExposedDropdownMenuBox(
-                    expanded = isRoleDropdownExpanded,
-                    onExpandedChange = { isRoleDropdownExpanded = !isRoleDropdownExpanded }
-                ) {
-                    OutlinedTextField(
-                        value = state.role.replaceFirstChar { it.uppercase() },
-                        onValueChange = {},
-                        label = { Text("I want to be a...") },
-                        readOnly = true,
-                        trailingIcon = {
-                            ExposedDropdownMenuDefaults.TrailingIcon(expanded = isRoleDropdownExpanded)
-                        },
-                        modifier = Modifier.fillMaxWidth().menuAnchor(),
-                        shape = MaterialTheme.shapes.medium,
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = MaterialTheme.colorScheme.primary,
-                            unfocusedBorderColor = Color.White.copy(alpha = 0.3f),
-                            focusedContainerColor = Color.Transparent,
-                            unfocusedContainerColor = Color.Transparent,
-                            focusedTextColor = Color.White,
-                            unfocusedTextColor = Color.White,
-                            focusedLabelColor = Color.White,
-                            unfocusedLabelColor = Color.White.copy(alpha = 0.5f)
-                        )
-                    )
-                    ExposedDropdownMenu(
-                        expanded = isRoleDropdownExpanded,
-                        onDismissRequest = { isRoleDropdownExpanded = false }
-                    ) {
-                        roles.forEach { role ->
-                            DropdownMenuItem(
-                                text = { Text(role.replaceFirstChar { it.uppercase() }) },
-                                onClick = {
-                                    onEvent(LoginEvent.EnteredRole(role))
-                                    isRoleDropdownExpanded = false
-                                }
-                            )
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(32.dp))
+                Spacer(modifier = Modifier.height(24.dp))
 
                 AppButton(
                     text = "Sign Up",
                     onClick = { onEvent(LoginEvent.Signup) },
-                    enabled = isPasswordValid,
+                    enabled = canSubmit,
                     isLoading = state.isLoading,
                     style = ButtonStyle.Gradient,
                     modifier = Modifier.fillMaxWidth()
                 )
             }
 
-            Spacer(modifier = Modifier.height(32.dp))
+            if (BuildConfig.GOOGLE_SIGN_IN_ENABLED) {
+                Spacer(modifier = Modifier.height(32.dp))
 
-            AppButton(
-                text = "Sign up with Google",
-                onClick = onSignInWithGoogle,
-                style = ButtonStyle.Outlined,
-                contentColor = Color.White,
-                modifier = Modifier.fillMaxWidth(),
-                icon = {
-                     Image(
-                        painter = painterResource(id = R.drawable.google_icon_1),
-                        contentDescription = null,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-            )
+                AppButton(
+                    text = "Sign up with Google",
+                    onClick = onSignInWithGoogle,
+                    style = ButtonStyle.Outlined,
+                    contentColor = Color.White,
+                    modifier = Modifier.fillMaxWidth(),
+                    icon = {
+                        Image(
+                            painter = painterResource(id = R.drawable.google_icon_1),
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                )
+            }
 
             Spacer(modifier = Modifier.height(24.dp))
 

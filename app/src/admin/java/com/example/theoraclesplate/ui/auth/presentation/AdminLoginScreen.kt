@@ -52,8 +52,8 @@ fun AdminLoginScreen(navController: NavController, viewModel: AdminAuthViewModel
     val state = viewModel.state.value
     val context = LocalContext.current
 
-    LaunchedEffect(key1 = true) {
-        viewModel.eventFlow.collectLatest { event ->
+    LaunchedEffect(viewModel) {
+        viewModel.eventFlow.collect { event ->
             when (event) {
                 is AdminAuthViewModel.UiEvent.ShowSnackbar -> {
                     Toast.makeText(context, event.message, Toast.LENGTH_SHORT).show()
@@ -61,13 +61,15 @@ fun AdminLoginScreen(navController: NavController, viewModel: AdminAuthViewModel
 
                 is AdminAuthViewModel.UiEvent.AuthSuccess -> {
                     navController.navigate("admin_dashboard") {
-                        popUpTo("admin_login") { inclusive = true }
+                        popUpTo(0) { inclusive = true }
+                        launchSingleTop = true
                     }
                 }
 
                 is AdminAuthViewModel.UiEvent.LogoutSuccess -> {
                     navController.navigate("admin_login") {
-                        popUpTo("admin_login") { inclusive = true }
+                        popUpTo(0) { inclusive = true }
+                        launchSingleTop = true
                     }
                 }
             }

@@ -200,6 +200,8 @@ private fun CreateTicketDialog(
     onDismiss: () -> Unit,
     onSubmit: (category: String, orderId: String?, subject: String, description: String) -> Unit
 ) {
+    val keyboardController = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
     val categories = listOf("ORDER_ISSUE", "PAYMENT_ISSUE", "DELIVERY_ISSUE", "ACCOUNT_ISSUE", "OTHER")
     var selectedCategory by remember { mutableStateOf(categories.first()) }
     var orderId by remember { mutableStateOf("") }
@@ -207,7 +209,11 @@ private fun CreateTicketDialog(
     var description by remember { mutableStateOf("") }
 
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = {
+            keyboardController?.hide()
+            focusManager.clearFocus()
+            onDismiss()
+        },
         title = { Text("Create Support Ticket", fontWeight = FontWeight.Bold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -247,7 +253,11 @@ private fun CreateTicketDialog(
         },
         confirmButton = {
             Button(
-                onClick = { onSubmit(selectedCategory, orderId.trim().ifBlank { null }, subject, description) },
+                onClick = {
+                    keyboardController?.hide()
+                    focusManager.clearFocus()
+                    onSubmit(selectedCategory, orderId.trim().ifBlank { null }, subject, description)
+                },
                 enabled = !isSubmitting && subject.isNotBlank() && description.isNotBlank(),
                 colors = ButtonDefaults.buttonColors(containerColor = accentColor)
             ) {
@@ -255,7 +265,13 @@ private fun CreateTicketDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
+            TextButton(
+                onClick = {
+                    keyboardController?.hide()
+                    focusManager.clearFocus()
+                    onDismiss()
+                }
+            ) { Text("Cancel") }
         }
     )
 }

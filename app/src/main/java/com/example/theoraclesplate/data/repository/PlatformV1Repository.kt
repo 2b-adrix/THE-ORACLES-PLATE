@@ -1,11 +1,18 @@
 package com.example.theoraclesplate.data.repository
 
+import android.content.Context
+import android.net.Uri
 import com.example.theoraclesplate.data.remote.OracleApiService
 import com.example.theoraclesplate.model.*
 import com.google.gson.Gson
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaTypeOrNull
+import okhttp3.MultipartBody
+import okhttp3.RequestBody.Companion.toRequestBody
 import retrofit2.HttpException
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -97,6 +104,21 @@ class PlatformV1Repository @Inject constructor(
 
     suspend fun getSellerRestaurantMenu(restaurantId: String): RestaurantDetailDto =
         wrapCall { api.getSellerRestaurantMenuV1(restaurantId) }
+
+    suspend fun uploadMenuImage(context: Context, imageUri: Uri): String = withContext(Dispatchers.IO) {
+        val bytes = context.contentResolver.openInputStream(imageUri)?.use { it.readBytes() }
+            ?: throw IllegalStateException("Unable to read selected image")
+        val mimeType = context.contentResolver.getType(imageUri) ?: "image/jpeg"
+        val ext = when {
+            mimeType.contains("png", ignoreCase = true) -> "png"
+            mimeType.contains("webp", ignoreCase = true) -> "webp"
+            else -> "jpg"
+        }
+        val body = bytes.toRequestBody(mimeType.toMediaTypeOrNull())
+        val part = MultipartBody.Part.createFormData("file", "dish_${System.currentTimeMillis()}.$ext", body)
+        val response = wrapCall { api.uploadSellerMenuImageV1(part) }
+        response.imageUrl
+    }
 
     suspend fun addSellerMenuItem(restaurantId: String, request: UpsertFoodItemRequest): FoodItem =
         wrapCall { api.addSellerMenuItemV1(restaurantId, request) }
@@ -196,6 +218,9 @@ class PlatformV1Repository @Inject constructor(
 
     suspend fun registerFcmToken(token: String, appFlavor: String): Map<String, Any> =
         wrapCall { api.registerFcmTokenV1(RegisterFcmTokenRequest(token, appFlavor)) }
+
+    suspend fun unregisterFcmToken(token: String? = null): Map<String, Any> =
+        wrapCall { api.unregisterFcmTokenV1(token) }
 
     suspend fun getNotifications(): NotificationListResponse =
         wrapCall { api.getNotificationsV1() }
@@ -342,6 +367,40 @@ class PlatformV1Repository @Inject constructor(
             throw IllegalStateException("Failed to fetch review (${response.code()})")
         }
         return response.body()
+    }
+
+    // ─── Auth Lifecycle & Account Management ─────────────────────────────────
+    suspend fun forgotPassword(email: String): String {
+        val res = wrapCall { api.forgotPasswordV1(mapOf("email" to email.trim())) }
+        return res["message"] ?: "If an account exists for that email, reset instructions have been sent."
+    }
+
+    suspend fun resetPassword(token: String, newPassword: String): String {
+        val res = wrapCall {
+            api.resetPasswordV1(
+                mapOf(
+                    "token" to token.trim(),
+                    "newPassword" to newPassword
+                )
+            )
+        }
+        return res["message"] ?: "Password reset successful. Please log in."
+    }
+
+    suspend fun resendEmailVerification(): String {
+        val res = wrapCall { api.resendVerificationV1() }
+        return res["message"] ?: "Verification email sent."
+    }
+
+    suspend fun deleteAccount(password: String, reason: String? = null): String {
+        val payload = buildMap {
+            put("password", password)
+            if (!reason.isNullOrBlank()) {
+                put("reason", reason.trim())
+            }
+        }
+        val res = wrapCall { api.deleteAccountV1(payload) }
+        return res["message"] ?: "Your account has been permanently deleted."
     }
 
     private suspend inline fun <T> wrapCall(block: suspend () -> T): T {

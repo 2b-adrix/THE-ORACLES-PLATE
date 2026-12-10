@@ -26,11 +26,14 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavController
 import androidx.navigation.compose.rememberNavController
+import com.example.theoraclesplate.BuildConfig
 import com.example.theoraclesplate.R
-import com.example.theoraclesplate.ui.common.PremiumBackground
+import com.example.theoraclesplate.ui.auth.presentation.ForgotPasswordDialog
 import com.example.theoraclesplate.ui.auth.viewmodel.LoginEvent
 import com.example.theoraclesplate.ui.auth.viewmodel.LoginState
 import com.example.theoraclesplate.ui.auth.viewmodel.LoginViewModel
+import com.example.theoraclesplate.ui.auth.viewmodel.SessionViewModel
+import com.example.theoraclesplate.ui.common.PremiumBackground
 import com.example.theoraclesplate.ui.components.AppButton
 import com.example.theoraclesplate.ui.components.AppCard
 import com.example.theoraclesplate.ui.components.AppTextField
@@ -40,15 +43,23 @@ import com.example.theoraclesplate.ui.theme.THEORACLESPLATETheme
 import kotlinx.coroutines.flow.collectLatest
 
 @Composable
-fun LoginScreen(navController: NavController, viewModel: LoginViewModel = hiltViewModel()) {
+fun LoginScreen(
+    navController: NavController,
+    viewModel: LoginViewModel = hiltViewModel(),
+    sessionViewModel: SessionViewModel = hiltViewModel()
+) {
     val state = viewModel.state.value
     val context = LocalContext.current
+    var showForgotDialog by remember { mutableStateOf(false) }
 
-    LaunchedEffect(key1 = true) {
-        viewModel.eventFlow.collectLatest { event ->
+    LaunchedEffect(viewModel) {
+        viewModel.eventFlow.collect { event ->
             when (event) {
                 is LoginViewModel.UiEvent.ShowSnackbar -> {
                     Toast.makeText(context, event.message, Toast.LENGTH_SHORT).show()
+                }
+                is LoginViewModel.UiEvent.PendingApproval -> {
+                    Toast.makeText(context, event.message, Toast.LENGTH_LONG).show()
                 }
                 is LoginViewModel.UiEvent.LoginSuccess -> {
                     val destination = when (event.role) {
@@ -58,22 +69,39 @@ fun LoginScreen(navController: NavController, viewModel: LoginViewModel = hiltVi
                         else -> "home"
                     }
                     navController.navigate(destination) {
-                        popUpTo("login_screen") { inclusive = true }
+                        popUpTo(0) { inclusive = true }
+                        launchSingleTop = true
                     }
                 }
                 is LoginViewModel.UiEvent.SignupSuccess -> {
-                    Toast.makeText(context, "Signup successful!", Toast.LENGTH_SHORT).show()
+                    navController.navigate("home") {
+                        popUpTo(0) { inclusive = true }
+                        launchSingleTop = true
+                    }
                 }
             }
         }
     }
 
+    if (showForgotDialog) {
+        ForgotPasswordDialog(
+            initialEmail = state.email,
+            onDismiss = { showForgotDialog = false },
+            onRequestReset = { email -> sessionViewModel.requestPasswordReset(email) },
+            onConfirmReset = { token, newPass ->
+                val msg = sessionViewModel.confirmPasswordReset(token, newPass)
+                Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                msg
+            }
+        )
+    }
+
     LoginScreenContent(
         state = state,
         onEvent = viewModel::onEvent,
+        onForgotPassword = { showForgotDialog = true },
         onSignInWithGoogle = {
-            // TODO: Implement Google Sign-In when google-services.json is configured
-            Toast.makeText(context, "Google Sign-In not yet configured", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, "Google Sign-In is not configured for this build", Toast.LENGTH_SHORT).show()
         },
         onNavigateToSignup = { navController.navigate("signup") }
     )
@@ -83,6 +111,7 @@ fun LoginScreen(navController: NavController, viewModel: LoginViewModel = hiltVi
 fun LoginScreenContent(
     state: LoginState,
     onEvent: (LoginEvent) -> Unit,
+    onForgotPassword: () -> Unit = {},
     onSignInWithGoogle: () -> Unit,
     onNavigateToSignup: () -> Unit
 ) {
@@ -143,7 +172,7 @@ fun LoginScreenContent(
                     text = "Forgot Password?",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.align(Alignment.End).clickable { /* TODO */ }
+                    modifier = Modifier.align(Alignment.End).clickable(onClick = onForgotPassword)
                 )
 
                 Spacer(modifier = Modifier.height(32.dp))
@@ -156,31 +185,33 @@ fun LoginScreenContent(
                     modifier = Modifier.fillMaxWidth()
                 )
             }
-            
-            Spacer(modifier = Modifier.height(32.dp))
 
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                HorizontalDivider(modifier = Modifier.weight(1f), color = Color.White.copy(alpha = 0.2f))
-                Text(" OR ", style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.5f), modifier = Modifier.padding(horizontal = 16.dp))
-                HorizontalDivider(modifier = Modifier.weight(1f), color = Color.White.copy(alpha = 0.2f))
-            }
-            
-            Spacer(modifier = Modifier.height(32.dp))
-            
-            AppButton(
-                text = "Sign in with Google",
-                onClick = onSignInWithGoogle,
-                style = ButtonStyle.Outlined,
-                contentColor = Color.White,
-                modifier = Modifier.fillMaxWidth(),
-                icon = {
-                    Image(
-                        painter = painterResource(id = R.drawable.google_icon_1),
-                        contentDescription = "Google Logo",
-                        modifier = Modifier.size(20.dp)
-                    )
+            if (BuildConfig.GOOGLE_SIGN_IN_ENABLED) {
+                Spacer(modifier = Modifier.height(32.dp))
+
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    HorizontalDivider(modifier = Modifier.weight(1f), color = Color.White.copy(alpha = 0.2f))
+                    Text(" OR ", style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.5f), modifier = Modifier.padding(horizontal = 16.dp))
+                    HorizontalDivider(modifier = Modifier.weight(1f), color = Color.White.copy(alpha = 0.2f))
                 }
-            )
+
+                Spacer(modifier = Modifier.height(32.dp))
+
+                AppButton(
+                    text = "Sign in with Google",
+                    onClick = onSignInWithGoogle,
+                    style = ButtonStyle.Outlined,
+                    contentColor = Color.White,
+                    modifier = Modifier.fillMaxWidth(),
+                    icon = {
+                        Image(
+                            painter = painterResource(id = R.drawable.google_icon_1),
+                            contentDescription = "Google Logo",
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                )
+            }
 
             Spacer(modifier = Modifier.height(32.dp))
 

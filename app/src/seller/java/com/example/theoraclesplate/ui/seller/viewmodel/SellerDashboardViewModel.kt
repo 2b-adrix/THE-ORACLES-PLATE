@@ -13,6 +13,9 @@ import com.example.theoraclesplate.model.Order
 import com.example.theoraclesplate.model.RestaurantDto
 import com.example.theoraclesplate.model.SellerSettlementDto
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -92,8 +95,23 @@ class SellerDashboardViewModel @Inject constructor(
                 sellerId = tokenManager.getUserId().orEmpty()
             )
             try {
-                val cities = runCatching { platformV1Repository.getActiveCities() }.getOrDefault(emptyList())
-                val restaurants = platformV1Repository.getSellerRestaurants()
+                var cities: List<CityDto> = emptyList()
+                var restaurants: List<RestaurantDto> = emptyList()
+                var settlements: List<SellerSettlementDto> = emptyList()
+                var ledger: List<FinancialLedgerEntryDto> = emptyList()
+
+                coroutineScope {
+                    val citiesDeferred = async { runCatching { platformV1Repository.getActiveCities() }.getOrDefault(emptyList()) }
+                    val restaurantsDeferred = async { platformV1Repository.getSellerRestaurants() }
+                    val settlementsDeferred = async { runCatching { platformV1Repository.getSellerSettlements() }.getOrDefault(emptyList()) }
+                    val ledgerDeferred = async { runCatching { platformV1Repository.getSellerFinanceLedger() }.getOrDefault(emptyList()) }
+
+                    cities = citiesDeferred.await()
+                    restaurants = restaurantsDeferred.await()
+                    settlements = settlementsDeferred.await()
+                    ledger = ledgerDeferred.await()
+                }
+
                 val branches = restaurants.map { it.toBranch() }
                 val savedId = tokenManager.getSelectedRestaurantId()
                 val selected = branches.firstOrNull { it.id == savedId } ?: branches.firstOrNull()
@@ -101,22 +119,19 @@ class SellerDashboardViewModel @Inject constructor(
                     tokenManager.saveSelectedRestaurantId(selected.id)
                 }
 
-                val orders = if (selected != null) {
-                    platformV1Repository.getSellerOrders(restaurantId = selected.id)
-                } else {
-                    emptyList()
+                var orders: List<Order> = emptyList()
+                var financeSummary: FinanceSummaryDto? = null
+                if (selected != null) {
+                    coroutineScope {
+                        val ordersDeferred = async { platformV1Repository.getSellerOrders(restaurantId = selected.id) }
+                        val financeDeferred = async { runCatching { platformV1Repository.getSellerFinanceSummary(selected.id) }.getOrNull() }
+                        orders = ordersDeferred.await()
+                        financeSummary = financeDeferred.await()
+                    }
                 }
+
                 val rawSelected = restaurants.firstOrNull { it.id == selected?.id }
                 val commissionRate = (rawSelected?.commissionRate ?: 15.0) / 100.0
-                val financeSummary = runCatching {
-                    platformV1Repository.getSellerFinanceSummary(selected?.id)
-                }.getOrNull()
-                val settlements = runCatching {
-                    platformV1Repository.getSellerSettlements()
-                }.getOrDefault(emptyList())
-                val ledger = runCatching {
-                    platformV1Repository.getSellerFinanceLedger()
-                }.getOrDefault(emptyList())
 
                 applyDashboardData(
                     cities = cities,

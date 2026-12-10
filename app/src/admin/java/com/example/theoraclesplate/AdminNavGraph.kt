@@ -7,6 +7,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.example.theoraclesplate.admin.ui.auth.presentation.AdminLoginScreen
+import com.example.theoraclesplate.notifications.NotificationPermissionAndTokenSync
 import com.example.theoraclesplate.ui.admin.allmenuitems.presentation.AllMenuItemsScreen
 import com.example.theoraclesplate.ui.admin.allorders.presentation.AllOrdersScreen
 import com.example.theoraclesplate.ui.admin.allusers.presentation.AllUsersScreen
@@ -38,6 +39,7 @@ fun AdminNavGraph() {
 
         // Central Admin Command Center (Housing 5 Tabs: Dashboard, Sellers, Buyers, Orders, Finance)
         composable("admin_dashboard") {
+            NotificationPermissionAndTokenSync(sessionViewModel.pushNotificationManager)
             AdminMainScreen(
                 onNavigateToSection = { section ->
                     when (section) {

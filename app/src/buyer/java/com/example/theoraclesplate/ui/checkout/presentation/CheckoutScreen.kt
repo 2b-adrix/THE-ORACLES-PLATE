@@ -2,8 +2,12 @@ package com.example.theoraclesplate.ui.checkout.presentation
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.net.Uri
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Toast
@@ -463,7 +467,34 @@ private fun RazorpayWebViewDialog(
                         WebView(context).apply {
                             settings.javaScriptEnabled = true
                             settings.domStorageEnabled = true
-                            webViewClient = WebViewClient()
+                            settings.javaScriptCanOpenWindowsAutomatically = false
+                            webViewClient = object : WebViewClient() {
+                                override fun shouldOverrideUrlLoading(
+                                    view: WebView?,
+                                    request: WebResourceRequest?
+                                ): Boolean {
+                                    val url = request?.url?.toString() ?: return false
+                                    if (url.startsWith("http://") || url.startsWith("https://")) {
+                                        return false
+                                    }
+                                    return try {
+                                        val intent = if (url.startsWith("intent://")) {
+                                            Intent.parseUri(url, Intent.URI_INTENT_SCHEME)
+                                        } else {
+                                            Intent(Intent.ACTION_VIEW, Uri.parse(url))
+                                        }
+                                        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                        context.startActivity(intent)
+                                        true
+                                    } catch (_: ActivityNotFoundException) {
+                                        post { onFailure("No UPI or payment app installed to handle this request.") }
+                                        true
+                                    } catch (_: Exception) {
+                                        post { onFailure("Unable to open external payment app.") }
+                                        true
+                                    }
+                                }
+                            }
                             webChromeClient = WebChromeClient()
                             addJavascriptInterface(
                                 object {
@@ -513,13 +544,19 @@ private fun AddAddressDialog(
     onRequestGpsPin: () -> Unit,
     onSave: (String, String, String?, String) -> Unit
 ) {
+    val keyboardController = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
     var label by remember { mutableStateOf("Home") }
     var addressLine by remember { mutableStateOf("") }
     var landmark by remember { mutableStateOf("") }
     var selectedCityId by remember { mutableStateOf(state.cities.firstOrNull()?.id.orEmpty()) }
 
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = {
+            keyboardController?.hide()
+            focusManager.clearFocus()
+            onDismiss()
+        },
         title = { Text("Add Delivery Address") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -541,7 +578,11 @@ private fun AddAddressDialog(
                     singleLine = true
                 )
                 OutlinedButton(
-                    onClick = onRequestGpsPin,
+                    onClick = {
+                        keyboardController?.hide()
+                        focusManager.clearFocus()
+                        onRequestGpsPin()
+                    },
                     enabled = !state.isCapturingLocation,
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -574,13 +615,23 @@ private fun AddAddressDialog(
         confirmButton = {
             TextButton(
                 enabled = addressLine.isNotBlank() && selectedCityId.isNotBlank(),
-                onClick = { onSave(label, addressLine, landmark.ifBlank { null }, selectedCityId) }
+                onClick = {
+                    keyboardController?.hide()
+                    focusManager.clearFocus()
+                    onSave(label, addressLine, landmark.ifBlank { null }, selectedCityId)
+                }
             ) {
                 Text("Save", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(
+                onClick = {
+                    keyboardController?.hide()
+                    focusManager.clearFocus()
+                    onDismiss()
+                }
+            ) {
                 Text("Cancel", color = Color.White)
             }
         },

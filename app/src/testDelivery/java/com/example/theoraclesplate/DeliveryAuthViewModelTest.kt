@@ -1,0 +1,69 @@
+package com.example.theoraclesplate
+
+import com.example.theoraclesplate.data.repository.AuthRepositoryImpl
+import com.example.theoraclesplate.domain.repository.AuthRepository
+import com.example.theoraclesplate.domain.use_case.*
+import com.example.theoraclesplate.ui.auth.viewmodel.DeliveryAuthEvent
+import com.example.theoraclesplate.ui.auth.viewmodel.DeliveryAuthViewModel
+import io.mockk.coEvery
+import io.mockk.coVerify
+import io.mockk.mockk
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class DeliveryAuthViewModelTest {
+
+    private val testDispatcher = StandardTestDispatcher()
+    private lateinit var authRepo: AuthRepository
+    private lateinit var authUseCases: AuthUseCases
+
+    @Before
+    fun setup() {
+        Dispatchers.setMain(testDispatcher)
+        authRepo = mockk(relaxed = true)
+        authUseCases = AuthUseCases(
+            loginUser = LoginUserUseCase(authRepo),
+            signupUser = SignupUserUseCase(authRepo),
+            logoutUser = LogoutUserUseCase(authRepo),
+            getCurrentUser = GetCurrentUserUseCase(authRepo),
+            loginWithGoogle = LoginWithGoogleUseCase(authRepo),
+            createUser = CreateUserUseCase(authRepo),
+            getUserRole = GetUserRoleUseCase(authRepo)
+        )
+    }
+
+    @After
+    fun tearDown() {
+        Dispatchers.resetMain()
+    }
+
+    @Test
+    fun `delivery signup buffers and delivers PendingApproval navigation event`() = runTest {
+        coEvery {
+            authRepo.signup("driver@test.com", "secret123", "Driver One", "delivery")
+        } returns flowOf(Result.success(AuthRepositoryImpl.PENDING_APPROVAL_RESULT))
+
+        val vm = DeliveryAuthViewModel(authUseCases)
+        vm.onEvent(DeliveryAuthEvent.EnteredName("Driver One"))
+        vm.onEvent(DeliveryAuthEvent.EnteredEmail("driver@test.com"))
+        vm.onEvent(DeliveryAuthEvent.EnteredPassword("secret123"))
+        vm.onEvent(DeliveryAuthEvent.Signup)
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) { authRepo.signup("driver@test.com", "secret123", "Driver One", "delivery") }
+        val event = vm.eventFlow.first()
+        assertTrue(event is DeliveryAuthViewModel.UiEvent.PendingApproval)
+    }
+}

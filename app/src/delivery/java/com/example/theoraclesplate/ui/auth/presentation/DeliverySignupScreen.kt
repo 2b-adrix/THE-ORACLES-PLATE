@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavController
 import androidx.navigation.compose.rememberNavController
+import com.example.theoraclesplate.BuildConfig
 import com.example.theoraclesplate.R
 import com.example.theoraclesplate.ui.common.AnimatedCircleBackground
 import com.example.theoraclesplate.ui.auth.viewmodel.DeliveryAuthEvent
@@ -62,25 +63,33 @@ fun DeliverySignupScreen(navController: NavController, viewModel: DeliveryAuthVi
     val state = viewModel.state.value
     val context = LocalContext.current
 
-    LaunchedEffect(key1 = true) {
-        viewModel.eventFlow.collectLatest { event ->
+    LaunchedEffect(viewModel) {
+        viewModel.eventFlow.collect { event ->
             when (event) {
                 is DeliveryAuthViewModel.UiEvent.AuthSuccess -> {
                     navController.navigate("delivery_dashboard") {
-                        popUpTo("delivery_login") { inclusive = true }
+                        popUpTo(0) { inclusive = true }
+                        launchSingleTop = true
                     }
                 }
                 is DeliveryAuthViewModel.UiEvent.PendingApproval -> {
                     Toast.makeText(context, event.message, Toast.LENGTH_LONG).show()
-                    navController.navigate("delivery_login") {
-                        popUpTo("delivery_signup") { inclusive = true }
+                    if (!navController.popBackStack("delivery_login", inclusive = false)) {
+                        navController.navigate("delivery_login") {
+                            popUpTo("delivery_signup") { inclusive = true }
+                            launchSingleTop = true
+                        }
                     }
                 }
                 is DeliveryAuthViewModel.UiEvent.ShowSnackbar -> {
                     Toast.makeText(context, event.message, Toast.LENGTH_SHORT).show()
                 }
-
-                else -> {}
+                is DeliveryAuthViewModel.UiEvent.LogoutSuccess -> {
+                    navController.navigate("delivery_login") {
+                        popUpTo(0) { inclusive = true }
+                        launchSingleTop = true
+                    }
+                }
             }
         }
     }
@@ -101,8 +110,7 @@ fun DeliverySignupScreen(navController: NavController, viewModel: DeliveryAuthVi
             state = state,
             onEvent = viewModel::onEvent,
             onSignInWithGoogle = {
-                // TODO: Implement Google Sign-In when google-services.json is configured
-                Toast.makeText(context, "Google Sign-In not yet configured", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, "Google Sign-In is not configured for this build", Toast.LENGTH_SHORT).show()
             },
             modifier = Modifier.padding(padding)
         )
@@ -118,6 +126,7 @@ fun DeliverySignupScreenContent(
 ) {
     var passwordVisible by remember { mutableStateOf(false) }
     val isPasswordValid = state.password.length >= 6
+    val canSubmit = state.name.isNotBlank() && state.email.isNotBlank() && isPasswordValid && !state.isLoading
 
     Box(
         modifier = modifier
@@ -156,7 +165,8 @@ fun DeliverySignupScreenContent(
                 value = state.password,
                 onValueChange = { onEvent(DeliveryAuthEvent.EnteredPassword(it)) },
                 label = { Text("Password") },
-                isError = !isPasswordValid,
+                isError = state.password.isNotEmpty() && !isPasswordValid,
+                supportingText = { if (state.password.isNotEmpty() && !isPasswordValid) Text("Password must be at least 6 characters long") else null },
                 leadingIcon = { Icon(Icons.Default.Lock, contentDescription = "Password Icon") },
                 visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
                 trailingIcon = {
@@ -172,22 +182,24 @@ fun DeliverySignupScreenContent(
 
             Button(
                 onClick = { onEvent(DeliveryAuthEvent.Signup) },
-                enabled = isPasswordValid,
+                enabled = canSubmit,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text(text = "Sign Up")
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            if (BuildConfig.GOOGLE_SIGN_IN_ENABLED) {
+                Spacer(modifier = Modifier.height(16.dp))
 
-            OutlinedButton(
-                onClick = onSignInWithGoogle,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(painter = painterResource(id = R.drawable.google_icon_1), contentDescription = "Google sign in", tint = Color.Unspecified)
-                    Spacer(modifier = Modifier.size(8.dp))
-                    Text(text = "Sign in with Google")
+                OutlinedButton(
+                    onClick = onSignInWithGoogle,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(painter = painterResource(id = R.drawable.google_icon_1), contentDescription = "Google sign in", tint = Color.Unspecified)
+                        Spacer(modifier = Modifier.size(8.dp))
+                        Text(text = "Sign in with Google")
+                    }
                 }
             }
         }

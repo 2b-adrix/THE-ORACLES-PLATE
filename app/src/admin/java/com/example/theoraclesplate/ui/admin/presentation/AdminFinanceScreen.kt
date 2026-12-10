@@ -321,9 +321,15 @@ private fun SettleReferenceDialog(
     onDismiss: () -> Unit,
     onConfirm: (String?) -> Unit
 ) {
+    val keyboardController = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
     var ref by remember { mutableStateOf("") }
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = {
+            keyboardController?.hide()
+            focusManager.clearFocus()
+            onDismiss()
+        },
         title = { Text(title) },
         text = {
             OutlinedTextField(
@@ -334,12 +340,24 @@ private fun SettleReferenceDialog(
             )
         },
         confirmButton = {
-            TextButton(onClick = { onConfirm(ref.ifBlank { null }) }) {
+            TextButton(
+                onClick = {
+                    keyboardController?.hide()
+                    focusManager.clearFocus()
+                    onConfirm(ref.ifBlank { null })
+                }
+            ) {
                 Text("Confirm", fontWeight = FontWeight.Bold)
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
+            TextButton(
+                onClick = {
+                    keyboardController?.hide()
+                    focusManager.clearFocus()
+                    onDismiss()
+                }
+            ) { Text("Cancel") }
         }
     )
 }
@@ -350,10 +368,16 @@ private fun RefundDialog(
     onDismiss: () -> Unit,
     onConfirm: (Double?, String) -> Unit
 ) {
+    val keyboardController = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
     var amountText by remember { mutableStateOf(String.format("%.2f", order.totalAmount)) }
     var reason by remember { mutableStateOf("Customer support refund") }
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = {
+            keyboardController?.hide()
+            focusManager.clearFocus()
+            onDismiss()
+        },
         title = { Text("Refund Order ${order.orderNumber.ifBlank { order.orderId.take(8) }}") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -373,6 +397,8 @@ private fun RefundDialog(
         confirmButton = {
             TextButton(
                 onClick = {
+                    keyboardController?.hide()
+                    focusManager.clearFocus()
                     val amt = amountText.toDoubleOrNull()
                     onConfirm(amt, reason)
                 }
@@ -381,7 +407,13 @@ private fun RefundDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
+            TextButton(
+                onClick = {
+                    keyboardController?.hide()
+                    focusManager.clearFocus()
+                    onDismiss()
+                }
+            ) { Text("Cancel") }
         }
     )
 }

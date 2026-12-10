@@ -1,4 +1,6 @@
 
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
@@ -7,22 +9,70 @@ plugins {
     kotlin("kapt")
 }
 
+val rootGoogleServices = file("google-services.json")
+val rootGoogleServicesText = if (rootGoogleServices.exists()) rootGoogleServices.readText() else ""
+val hasAllFlavorFirebaseClients = listOf("buyer", "seller", "delivery", "admin").all { flavor ->
+    rootGoogleServicesText.contains("com.oraclesplate.$flavor")
+}
+val hasPerFlavorGoogleServices = listOf("buyer", "seller", "delivery", "admin").any { flavor ->
+    file("src/$flavor/google-services.json").exists()
+}
+val firebaseServicesConfigured = hasAllFlavorFirebaseClients || hasPerFlavorGoogleServices
+if (firebaseServicesConfigured) {
+    apply(plugin = "com.google.gms.google-services")
+    apply(plugin = "com.google.firebase.crashlytics")
+}
+
 kapt {
     correctErrorTypes = true
 }
+
+val keystorePropertiesFile = rootProject.file("keystore.properties")
+val keystoreProperties = Properties().apply {
+    if (keystorePropertiesFile.exists()) {
+        keystorePropertiesFile.inputStream().use { load(it) }
+    }
+}
+val releaseStoreFilePath = keystoreProperties.getProperty("storeFile")
+    ?: System.getenv("ORACLE_KEYSTORE_PATH")
+val releaseStorePassword = keystoreProperties.getProperty("storePassword")
+    ?: System.getenv("ORACLE_KEYSTORE_PASSWORD")
+val releaseKeyAlias = keystoreProperties.getProperty("keyAlias")
+    ?: System.getenv("ORACLE_KEY_ALIAS")
+val releaseKeyPassword = keystoreProperties.getProperty("keyPassword")
+    ?: System.getenv("ORACLE_KEY_PASSWORD")
+val hasReleaseSigning = !releaseStoreFilePath.isNullOrBlank() &&
+    !releaseStorePassword.isNullOrBlank() &&
+    !releaseKeyAlias.isNullOrBlank() &&
+    !releaseKeyPassword.isNullOrBlank() &&
+    file(releaseStoreFilePath).let { it.exists() || rootProject.file(releaseStoreFilePath).exists() }
 
 android {
     namespace = "com.example.theoraclesplate"
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.example.theoraclesplate"
+        applicationId = "com.oraclesplate"
         minSdk = 24
         targetSdk = 36
         versionCode = 3
         versionName = "1.1"
+        buildConfigField("boolean", "FIREBASE_CONFIGURED", firebaseServicesConfigured.toString())
+        val googleSignInEnabled = (project.findProperty("ORACLE_GOOGLE_SIGN_IN_ENABLED") as String?)?.toBoolean() ?: false
+        buildConfigField("boolean", "GOOGLE_SIGN_IN_ENABLED", googleSignInEnabled.toString())
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+    signingConfigs {
+        if (hasReleaseSigning) {
+            create("release") {
+                val resolvedStore = file(releaseStoreFilePath!!)
+                storeFile = if (resolvedStore.exists()) resolvedStore else rootProject.file(releaseStoreFilePath)
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
+        }
     }
     buildFeatures {
         buildConfig = true
@@ -33,16 +83,28 @@ android {
         kotlinCompilerExtensionVersion = "1.6.0"
     }
     buildTypes {
+        val oracleEnv = (project.findProperty("ORACLE_ENV") as String?) ?: "default"
+        val stagingBaseUrl = (project.findProperty("ORACLE_API_BASE_URL_STAGING") as String?)
         debug {
-            val debugBaseUrl = (project.findProperty("ORACLE_API_BASE_URL_DEBUG") as String?)
-                ?: "https://oracle-s-plate-backend.onrender.com/"
+            val debugBaseUrl = if (oracleEnv.equals("staging", ignoreCase = true) && !stagingBaseUrl.isNullOrBlank()) {
+                stagingBaseUrl
+            } else {
+                (project.findProperty("ORACLE_API_BASE_URL_DEBUG") as String?) ?: "http://10.0.2.2:8080/"
+            }
             buildConfigField("String", "API_BASE_URL", "\"$debugBaseUrl\"")
         }
         release {
-            val releaseBaseUrl = (project.findProperty("ORACLE_API_BASE_URL_RELEASE") as String?)
-                ?: "https://api.oraclesplate.com/"
+            val releaseBaseUrl = if (oracleEnv.equals("staging", ignoreCase = true) && !stagingBaseUrl.isNullOrBlank()) {
+                stagingBaseUrl
+            } else {
+                (project.findProperty("ORACLE_API_BASE_URL_RELEASE") as String?) ?: "https://api.oraclesplate.com/"
+            }
             buildConfigField("String", "API_BASE_URL", "\"$releaseBaseUrl\"")
             isMinifyEnabled = true
+            isShrinkResources = true
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("release")
+            }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -131,9 +193,14 @@ dependencies {
     implementation(libs.hilt.android)
     kapt(libs.hilt.compiler)
     kapt(libs.androidx.hilt.compiler)
-     implementation(libs.androidx.hilt.navigation.compose)
+    implementation(libs.androidx.hilt.navigation.compose)
 
-// OpenStreetMap
+    // Firebase Messaging & Crashlytics
+    implementation(platform(libs.firebase.bom))
+    implementation(libs.firebase.messaging)
+    implementation(libs.firebase.crashlytics)
+
+    // OpenStreetMap
     implementation("org.osmdroid:osmdroid-android:6.1.18")
     implementation("androidx.preference:preference-ktx:1.2.1")
 

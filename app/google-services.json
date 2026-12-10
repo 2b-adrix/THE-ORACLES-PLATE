@@ -8,20 +8,99 @@
   "client": [
     {
       "client_info": {
-        "mobilesdk_app_id": "1:633134483900:android:55b7b12f9ecb3fbaf683b9",
+        "mobilesdk_app_id": "1:633134483900:android:1118cb9f463511acf683b9",
         "android_client_info": {
-          "package_name": "com.example.theoraclesplate"
+          "package_name": "com.oraclesplate.admin"
         }
       },
       "oauth_client": [
         {
-          "client_id": "633134483900-odn7iq5iumn2hvdr3a7uem3m9s9l0rmn.apps.googleusercontent.com",
-          "client_type": 1,
-          "android_info": {
-            "package_name": "com.example.theoraclesplate",
-            "certificate_hash": "e4c70b90facf019a90d159b6a6a8aecd55b31a16"
-          }
-        },
+          "client_id": "633134483900-qjad03qpanmq465s55ssgmk7ojk5eeqi.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCihKbOnI2XhymNj2IPSoOQloRqaagUG20"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "633134483900-qjad03qpanmq465s55ssgmk7ojk5eeqi.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:633134483900:android:a1eb71d1da0261eef683b9",
+        "android_client_info": {
+          "package_name": "com.oraclesplate.buyer"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "633134483900-qjad03qpanmq465s55ssgmk7ojk5eeqi.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCihKbOnI2XhymNj2IPSoOQloRqaagUG20"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "633134483900-qjad03qpanmq465s55ssgmk7ojk5eeqi.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:633134483900:android:9de4987091812c5df683b9",
+        "android_client_info": {
+          "package_name": "com.oraclesplate.delivery"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "633134483900-qjad03qpanmq465s55ssgmk7ojk5eeqi.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCihKbOnI2XhymNj2IPSoOQloRqaagUG20"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "633134483900-qjad03qpanmq465s55ssgmk7ojk5eeqi.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:633134483900:android:31a945ddc0150321f683b9",
+        "android_client_info": {
+          "package_name": "com.oraclesplate.seller"
+        }
+      },
+      "oauth_client": [
         {
           "client_id": "633134483900-qjad03qpanmq465s55ssgmk7ojk5eeqi.apps.googleusercontent.com",
           "client_type": 3
