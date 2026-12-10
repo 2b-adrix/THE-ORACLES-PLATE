@@ -12,7 +12,7 @@ plugins {
 val rootGoogleServices = file("google-services.json")
 val rootGoogleServicesText = if (rootGoogleServices.exists()) rootGoogleServices.readText() else ""
 val hasAllFlavorFirebaseClients = listOf("buyer", "seller", "delivery", "admin").all { flavor ->
-    rootGoogleServicesText.contains("com.example.theoraclesplate.$flavor")
+    rootGoogleServicesText.contains("com.oraclesplate.$flavor")
 }
 val hasPerFlavorGoogleServices = listOf("buyer", "seller", "delivery", "admin").any { flavor ->
     file("src/$flavor/google-services.json").exists()
@@ -52,7 +52,7 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.example.theoraclesplate"
+        applicationId = "com.oraclesplate"
         minSdk = 24
         targetSdk = 36
         versionCode = 3

@@ -3,12 +3,12 @@
 ## 1. Public Store App Architecture
 | Flavor | Application ID | Store Title | Publish to Play Store? |
 |---|---|---|---|
-| `buyer` | `com.example.theoraclesplate.buyer` | **THE ORACLE'S PLATE** | **Yes** |
-| `seller` | `com.example.theoraclesplate.seller` | **Oracle's Plate Seller** | **Yes** |
-| `delivery` | `com.example.theoraclesplate.delivery` | **Oracle's Plate Delivery** | **Yes** |
-| `admin` | `com.example.theoraclesplate.admin` | Oracle's Plate Admin | **No** (Internal operations APK/AAB only) |
+| `buyer` | `com.oraclesplate.buyer` | **THE ORACLE'S PLATE** | **Yes** |
+| `seller` | `com.oraclesplate.seller` | **Oracle's Plate Seller** | **Yes** |
+| `delivery` | `com.oraclesplate.delivery` | **Oracle's Plate Delivery** | **Yes** |
+| `admin` | `com.oraclesplate.admin` | Oracle's Plate Admin | **No** (Internal operations APK/AAB only) |
 
-> **Package Name Note:** Current `applicationId` uses `com.example.theoraclesplate.*`. Before publishing permanently on Google Play (once a package name is uploaded to Play Console it **cannot** be changed), confirm whether you want a custom brand domain such as `com.oraclesplate.*` instead of `com.example.*`.
+> **Package Name Note:** Confirmed production `applicationId` prefix is `com.oraclesplate.*`. Once uploaded to Google Play Console, a package name **cannot** be changed.
 
 ---
 

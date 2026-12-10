@@ -3,9 +3,9 @@
 **Effective Date:** December 2026  
 **Controller / Developer:** The Oracle's Plate  
 **Apps Covered:**
-- **THE ORACLE'S PLATE** (`com.example.theoraclesplate.buyer`)
-- **Oracle's Plate Seller** (`com.example.theoraclesplate.seller`)
-- **Oracle's Plate Delivery** (`com.example.theoraclesplate.delivery`)
+- **THE ORACLE'S PLATE** (`com.oraclesplate.buyer`)
+- **Oracle's Plate Seller** (`com.oraclesplate.seller`)
+- **Oracle's Plate Delivery** (`com.oraclesplate.delivery`)
 
 **Public Web Endpoints (served by the production backend):**
 - Privacy Policy: `<PUBLIC_BACKEND_BASE_URL>/legal/privacy-policy`

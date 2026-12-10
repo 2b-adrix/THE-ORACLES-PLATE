@@ -13,7 +13,7 @@
 
 ---
 
-## 1. Buyer App (`com.example.theoraclesplate.buyer`)
+## 1. Buyer App (`com.oraclesplate.buyer`)
 
 | Data Category | Data Type | Collected | Shared | Ephemeral | Required / Optional | Purpose |
 |---|---|---:|---:|---:|---|---|
@@ -31,7 +31,7 @@
 
 ---
 
-## 2. Seller App (`com.example.theoraclesplate.seller`)
+## 2. Seller App (`com.oraclesplate.seller`)
 
 | Data Category | Data Type | Collected | Shared | Ephemeral | Required / Optional | Purpose |
 |---|---|---:|---:|---:|---|---|
@@ -47,7 +47,7 @@
 
 ---
 
-## 3. Delivery App (`com.example.theoraclesplate.delivery`)
+## 3. Delivery App (`com.oraclesplate.delivery`)
 
 | Data Category | Data Type | Collected | Shared | Ephemeral | Required / Optional | Purpose |
 |---|---|---:|---:|---:|---|---|
