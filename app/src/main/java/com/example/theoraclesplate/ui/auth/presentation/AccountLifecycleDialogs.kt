@@ -27,6 +27,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 
@@ -37,6 +40,8 @@ fun ForgotPasswordDialog(
     onRequestReset: suspend (String) -> String,
     onConfirmReset: suspend (String, String) -> String
 ) {
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val focusManager = LocalFocusManager.current
     val scope = rememberCoroutineScope()
     var stepTwo by remember { mutableStateOf(false) }
     var email by remember { mutableStateOf(initialEmail) }
@@ -113,6 +118,8 @@ fun ForgotPasswordDialog(
         confirmButton = {
             Button(
                 onClick = {
+                    keyboardController?.hide()
+                    focusManager.clearFocus()
                     scope.launch {
                         isLoading = true
                         errorMessage = null
@@ -154,7 +161,14 @@ fun ForgotPasswordDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss, enabled = !isLoading) {
+            TextButton(
+                onClick = {
+                    keyboardController?.hide()
+                    focusManager.clearFocus()
+                    onDismiss()
+                },
+                enabled = !isLoading
+            ) {
                 Text("Close")
             }
         }
@@ -168,6 +182,8 @@ fun DeleteAccountDialog(
     onDeleteAccount: (password: String, reason: String, onSuccess: () -> Unit, onError: (String) -> Unit) -> Unit,
     onAccountDeleted: () -> Unit
 ) {
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val focusManager = LocalFocusManager.current
     var password by remember { mutableStateOf("") }
     var reason by remember { mutableStateOf("") }
     var isDeleting by remember { mutableStateOf(false) }
@@ -213,6 +229,8 @@ fun DeleteAccountDialog(
         confirmButton = {
             Button(
                 onClick = {
+                    keyboardController?.hide()
+                    focusManager.clearFocus()
                     if (password.isBlank()) {
                         errorMessage = "Please enter your password to confirm deletion"
                         return@Button
@@ -247,7 +265,14 @@ fun DeleteAccountDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss, enabled = !isDeleting) {
+            TextButton(
+                onClick = {
+                    keyboardController?.hide()
+                    focusManager.clearFocus()
+                    onDismiss()
+                },
+                enabled = !isDeleting
+            ) {
                 Text("Cancel")
             }
         }

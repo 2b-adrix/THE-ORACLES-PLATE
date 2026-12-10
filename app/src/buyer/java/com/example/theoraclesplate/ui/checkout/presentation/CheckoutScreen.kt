@@ -544,13 +544,19 @@ private fun AddAddressDialog(
     onRequestGpsPin: () -> Unit,
     onSave: (String, String, String?, String) -> Unit
 ) {
+    val keyboardController = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
     var label by remember { mutableStateOf("Home") }
     var addressLine by remember { mutableStateOf("") }
     var landmark by remember { mutableStateOf("") }
     var selectedCityId by remember { mutableStateOf(state.cities.firstOrNull()?.id.orEmpty()) }
 
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = {
+            keyboardController?.hide()
+            focusManager.clearFocus()
+            onDismiss()
+        },
         title = { Text("Add Delivery Address") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -572,7 +578,11 @@ private fun AddAddressDialog(
                     singleLine = true
                 )
                 OutlinedButton(
-                    onClick = onRequestGpsPin,
+                    onClick = {
+                        keyboardController?.hide()
+                        focusManager.clearFocus()
+                        onRequestGpsPin()
+                    },
                     enabled = !state.isCapturingLocation,
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -605,13 +615,23 @@ private fun AddAddressDialog(
         confirmButton = {
             TextButton(
                 enabled = addressLine.isNotBlank() && selectedCityId.isNotBlank(),
-                onClick = { onSave(label, addressLine, landmark.ifBlank { null }, selectedCityId) }
+                onClick = {
+                    keyboardController?.hide()
+                    focusManager.clearFocus()
+                    onSave(label, addressLine, landmark.ifBlank { null }, selectedCityId)
+                }
             ) {
                 Text("Save", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(
+                onClick = {
+                    keyboardController?.hide()
+                    focusManager.clearFocus()
+                    onDismiss()
+                }
+            ) {
                 Text("Cancel", color = Color.White)
             }
         },

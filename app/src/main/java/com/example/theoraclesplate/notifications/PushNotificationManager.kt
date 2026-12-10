@@ -80,6 +80,10 @@ class PushNotificationManager @Inject constructor(
             ) == PackageManager.PERMISSION_GRANTED
     }
 
+    private var lastRegisteredToken: String? = null
+    private var lastRegisteredUserId: String? = null
+    private var lastRegisteredFlavor: String? = null
+
     fun syncCurrentTokenIfLoggedIn() {
         ensureChannels(context)
         if (!tokenManager.isLoggedIn() || !isFirebaseConfigured()) {
@@ -95,12 +99,31 @@ class PushNotificationManager @Inject constructor(
     }
 
     fun registerToken(token: String) {
-        if (!tokenManager.isLoggedIn() || token.isBlank()) {
+        val trimmedToken = token.trim()
+        val currentUserId = tokenManager.getUserId().orEmpty()
+        val currentFlavor = BuildConfig.FLAVOR
+
+        if (!tokenManager.isLoggedIn() || trimmedToken.isBlank()) {
             return
         }
+
+        synchronized(this) {
+            if (trimmedToken == lastRegisteredToken &&
+                currentUserId == lastRegisteredUserId &&
+                currentFlavor == lastRegisteredFlavor
+            ) {
+                return
+            }
+        }
+
         ioScope.launch {
             runCatching {
-                platformV1Repository.registerFcmToken(token.trim(), BuildConfig.FLAVOR)
+                platformV1Repository.registerFcmToken(trimmedToken, currentFlavor)
+                synchronized(this@PushNotificationManager) {
+                    lastRegisteredToken = trimmedToken
+                    lastRegisteredUserId = currentUserId
+                    lastRegisteredFlavor = currentFlavor
+                }
             }
         }
     }
@@ -112,6 +135,11 @@ class PushNotificationManager @Inject constructor(
         val token = fetchCurrentTokenOrNull()
         runCatching {
             platformV1Repository.unregisterFcmToken(token)
+            synchronized(this) {
+                lastRegisteredToken = null
+                lastRegisteredUserId = null
+                lastRegisteredFlavor = null
+            }
         }
     }
 

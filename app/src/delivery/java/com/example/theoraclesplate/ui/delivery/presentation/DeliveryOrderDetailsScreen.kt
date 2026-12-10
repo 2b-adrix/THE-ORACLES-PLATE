@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -14,7 +15,10 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -30,6 +34,12 @@ fun DeliveryOrderDetailsScreen(
     onOpenMapNavigation: (String) -> Unit
 ) {
     val state by viewModel.state.collectAsState()
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val focusManager = LocalFocusManager.current
+
+    LaunchedEffect(orderId) {
+        viewModel.loadDashboardData()
+    }
 
     val assignment = state.offers.find { it.orderId == orderId }
         ?: state.activeAssignments.find { it.orderId == orderId }
@@ -47,7 +57,11 @@ fun DeliveryOrderDetailsScreen(
         val isConfirmEnabled = deliveryOtp.length == 6 && (!isCodOrder || (parsedAmount != null && parsedAmount >= assignment.orderTotal))
 
         AlertDialog(
-            onDismissRequest = { showCompleteDialog = false },
+            onDismissRequest = {
+                keyboardController?.hide()
+                focusManager.clearFocus()
+                showCompleteDialog = false
+            },
             title = { Text(if (isCodOrder) "Verify Delivery OTP & COD" else "Verify Delivery OTP") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -58,7 +72,20 @@ fun DeliveryOrderDetailsScreen(
                             deliveryOtp = input.filter { it.isDigit() }.take(6)
                         },
                         label = { Text("6-Digit Delivery OTP") },
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Number,
+                            imeAction = if (isCodOrder) ImeAction.Next else ImeAction.Done
+                        ),
+                        keyboardActions = KeyboardActions(
+                            onDone = {
+                                if (isConfirmEnabled) {
+                                    keyboardController?.hide()
+                                    focusManager.clearFocus()
+                                    viewModel.completeDelivery(assignment.orderId, deliveryOtp, parsedAmount)
+                                    showCompleteDialog = false
+                                }
+                            }
+                        ),
                         singleLine = true
                     )
                     if (isCodOrder) {
@@ -67,7 +94,20 @@ fun DeliveryOrderDetailsScreen(
                             value = collectedAmount,
                             onValueChange = { collectedAmount = it },
                             label = { Text("Amount Collected (₹)") },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            keyboardOptions = KeyboardOptions(
+                                keyboardType = KeyboardType.Decimal,
+                                imeAction = ImeAction.Done
+                            ),
+                            keyboardActions = KeyboardActions(
+                                onDone = {
+                                    if (isConfirmEnabled) {
+                                        keyboardController?.hide()
+                                        focusManager.clearFocus()
+                                        viewModel.completeDelivery(assignment.orderId, deliveryOtp, parsedAmount)
+                                        showCompleteDialog = false
+                                    }
+                                }
+                            ),
                             singleLine = true
                         )
                     }
@@ -77,6 +117,8 @@ fun DeliveryOrderDetailsScreen(
                 TextButton(
                     enabled = isConfirmEnabled,
                     onClick = {
+                        keyboardController?.hide()
+                        focusManager.clearFocus()
                         viewModel.completeDelivery(assignment.orderId, deliveryOtp, parsedAmount)
                         showCompleteDialog = false
                     }
@@ -85,7 +127,11 @@ fun DeliveryOrderDetailsScreen(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showCompleteDialog = false }) { Text("Cancel") }
+                TextButton(onClick = {
+                    keyboardController?.hide()
+                    focusManager.clearFocus()
+                    showCompleteDialog = false
+                }) { Text("Cancel") }
             }
         )
     }
@@ -122,8 +168,15 @@ fun DeliveryOrderDetailsScreen(
             }
 
             if (assignment == null) {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text("Assignment details not found.", color = Color.White.copy(alpha = 0.7f))
+                Box(
+                    modifier = Modifier.fillMaxSize().weight(1f),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (state.isLoading) {
+                        CircularProgressIndicator(color = Color(0xFF22C55E))
+                    } else {
+                        Text("Assignment details not found.", color = Color.White.copy(alpha = 0.7f))
+                    }
                 }
                 return@Column
             }
@@ -255,7 +308,7 @@ fun DeliveryOrderDetailsScreen(
                         Text("ACCEPT OFFER", color = Color.White, fontWeight = FontWeight.Bold)
                     }
                 }
-            } else if (orderStatus == "READY_FOR_PICKUP") {
+            } else if (orderStatus in setOf("READY_FOR_PICKUP", "PREPARING", "ACCEPTED") || assignmentStatus in setOf("ACCEPTED", "ARRIVED_AT_STORE")) {
                 Button(
                     onClick = { viewModel.confirmPickup(assignment.orderId) },
                     modifier = Modifier.fillMaxWidth().height(54.dp),
@@ -264,7 +317,7 @@ fun DeliveryOrderDetailsScreen(
                 ) {
                     Text("CONFIRM PICKUP FROM RESTAURANT", color = Color.White, fontWeight = FontWeight.Bold)
                 }
-            } else if (orderStatus in setOf("PICKED_UP", "OUT_FOR_DELIVERY")) {
+            } else if (orderStatus in setOf("PICKED_UP", "OUT_FOR_DELIVERY") || assignmentStatus in setOf("PICKED_UP", "OUT_FOR_DELIVERY")) {
                 Button(
                     onClick = { showCompleteDialog = true },
                     modifier = Modifier.fillMaxWidth().height(54.dp),

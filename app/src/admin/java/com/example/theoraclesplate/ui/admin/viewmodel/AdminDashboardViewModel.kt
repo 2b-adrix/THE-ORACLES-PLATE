@@ -20,6 +20,9 @@ import com.example.theoraclesplate.model.SellerSettlementDto
 import com.example.theoraclesplate.model.SupportTicketDto
 import com.example.theoraclesplate.model.User
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -87,8 +90,10 @@ class AdminDashboardViewModel @Inject constructor(
     )
     val state: StateFlow<AdminDashboardState> = _state.asStateFlow()
 
+    private var lastLoadTimestamp: Long = 0L
+
     init {
-        loadDashboardData()
+        loadDashboardData(forceRefresh = true)
         if (tokenManager.isLoggedIn()) {
             realtimeEventClient.ensureConnected()
         }
@@ -130,13 +135,18 @@ class AdminDashboardViewModel @Inject constructor(
                     "ORDER_PICKED_UP",
                     "ORDER_DELIVERED",
                     "DISPATCH_ALERT",
-                    "SUPPORT_TICKET_UPDATED" -> loadDashboardData()
+                    "SUPPORT_TICKET_UPDATED" -> loadDashboardData(forceRefresh = true)
                 }
             }
         }
     }
 
-    fun loadDashboardData() {
+    fun loadDashboardData(forceRefresh: Boolean = false) {
+        val now = System.currentTimeMillis()
+        if (!forceRefresh && now - lastLoadTimestamp < 2000L && _state.value.allUsers.isNotEmpty()) {
+            return
+        }
+        lastLoadTimestamp = now
         viewModelScope.launch {
             _state.value = _state.value.copy(
                 isLoading = true,
@@ -144,20 +154,51 @@ class AdminDashboardViewModel @Inject constructor(
                 adminName = tokenManager.getUserName() ?: "Administrator"
             )
             try {
-                val users = platformV1Repository.adminListUsers()
-                val pendingSellers = platformV1Repository.adminListUsers(role = "SELLER", status = "PENDING")
-                val restaurants = platformV1Repository.adminListRestaurants()
+                var users: List<User> = emptyList()
+                var pendingSellers: List<User> = emptyList()
+                var restaurants: List<RestaurantDto> = emptyList()
+                var partners: List<DeliveryProfileDto> = emptyList()
+                var orders: List<Order> = emptyList()
+                var adminCities: List<CityDto> = emptyList()
+                var supportTickets: List<SupportTicketDto> = emptyList()
+                var auditLogs: List<AuditLogDto> = emptyList()
+                var financeSummary: FinanceSummaryDto? = null
+                var settlements: List<SellerSettlementDto> = emptyList()
+                var payouts: List<DeliveryPayoutDto> = emptyList()
+                var ledger: List<FinancialLedgerEntryDto> = emptyList()
+
+                coroutineScope {
+                    val usersDeferred = async { platformV1Repository.adminListUsers() }
+                    val pendingSellersDeferred = async { platformV1Repository.adminListUsers(role = "SELLER", status = "PENDING") }
+                    val restaurantsDeferred = async { platformV1Repository.adminListRestaurants() }
+                    val partnersDeferred = async { platformV1Repository.adminListDeliveryPartners() }
+                    val ordersDeferred = async { platformV1Repository.adminListOrders() }
+                    val adminCitiesDeferred = async {
+                        runCatching { platformV1Repository.adminListCities() }
+                            .getOrElse { runCatching { platformV1Repository.getActiveCities() }.getOrDefault(emptyList()) }
+                    }
+                    val supportTicketsDeferred = async { runCatching { platformV1Repository.adminListSupportTickets() }.getOrDefault(emptyList()) }
+                    val auditLogsDeferred = async { runCatching { platformV1Repository.adminListAuditLogs() }.getOrDefault(emptyList()) }
+                    val financeSummaryDeferred = async { runCatching { platformV1Repository.adminGetFinanceSummary() }.getOrNull() }
+                    val settlementsDeferred = async { runCatching { platformV1Repository.adminListSettlements() }.getOrDefault(emptyList()) }
+                    val payoutsDeferred = async { runCatching { platformV1Repository.adminListPayouts() }.getOrDefault(emptyList()) }
+                    val ledgerDeferred = async { runCatching { platformV1Repository.adminGetFinanceLedger() }.getOrDefault(emptyList()) }
+
+                    users = usersDeferred.await()
+                    pendingSellers = pendingSellersDeferred.await()
+                    restaurants = restaurantsDeferred.await()
+                    partners = partnersDeferred.await()
+                    orders = ordersDeferred.await()
+                    adminCities = adminCitiesDeferred.await()
+                    supportTickets = supportTicketsDeferred.await()
+                    auditLogs = auditLogsDeferred.await()
+                    financeSummary = financeSummaryDeferred.await()
+                    settlements = settlementsDeferred.await()
+                    payouts = payoutsDeferred.await()
+                    ledger = ledgerDeferred.await()
+                }
+
                 val pendingRestaurants = restaurants.filter { it.approvalStatus.equals("PENDING", ignoreCase = true) }
-                val partners = platformV1Repository.adminListDeliveryPartners()
-                val orders = platformV1Repository.adminListOrders()
-                val adminCities: List<CityDto> = runCatching { platformV1Repository.adminListCities() }
-                    .getOrElse { runCatching { platformV1Repository.getActiveCities() }.getOrDefault(emptyList()) }
-                val supportTickets = runCatching { platformV1Repository.adminListSupportTickets() }.getOrDefault(emptyList())
-                val auditLogs = runCatching { platformV1Repository.adminListAuditLogs() }.getOrDefault(emptyList())
-                val financeSummary = runCatching { platformV1Repository.adminGetFinanceSummary() }.getOrNull()
-                val settlements = runCatching { platformV1Repository.adminListSettlements() }.getOrDefault(emptyList())
-                val payouts = runCatching { platformV1Repository.adminListPayouts() }.getOrDefault(emptyList())
-                val ledger = runCatching { platformV1Repository.adminGetFinanceLedger() }.getOrDefault(emptyList())
 
                 val buyersCount = users.count { user ->
                     user.role.equals("BUYER", ignoreCase = true) ||

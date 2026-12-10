@@ -13,7 +13,10 @@ import com.example.theoraclesplate.model.DeliveryPayoutDto
 import com.example.theoraclesplate.model.DeliveryProfileDto
 import com.example.theoraclesplate.model.FinancialLedgerEntryDto
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -98,14 +101,34 @@ class DeliveryDashboardViewModel @Inject constructor(
         viewModelScope.launch {
             _state.value = _state.value.copy(isLoading = true, errorMessage = null)
             try {
-                val profile = platformV1Repository.getDeliveryProfile()
-                val offers = platformV1Repository.getDeliveryOffers()
-                val active = platformV1Repository.getActiveAssignments()
-                val history = platformV1Repository.getAssignmentHistory()
-                val earnings = platformV1Repository.getDeliveryEarnings()
-                val payouts = runCatching { platformV1Repository.getDeliveryPayouts() }.getOrDefault(emptyList())
-                val ledger = runCatching { platformV1Repository.getDeliveryFinanceLedger() }.getOrDefault(emptyList())
-                val cities = runCatching { platformV1Repository.getActiveCities() }.getOrDefault(emptyList())
+                var profile: DeliveryProfileDto
+                var offers: List<DeliveryAssignmentDto>
+                var active: List<DeliveryAssignmentDto>
+                var history: List<DeliveryAssignmentDto>
+                var earnings: DeliveryEarningsDto
+                var payouts: List<DeliveryPayoutDto>
+                var ledger: List<FinancialLedgerEntryDto>
+                var cities: List<CityDto>
+
+                coroutineScope {
+                    val profileDeferred = async { platformV1Repository.getDeliveryProfile() }
+                    val offersDeferred = async { platformV1Repository.getDeliveryOffers() }
+                    val activeDeferred = async { platformV1Repository.getActiveAssignments() }
+                    val historyDeferred = async { platformV1Repository.getAssignmentHistory() }
+                    val earningsDeferred = async { platformV1Repository.getDeliveryEarnings() }
+                    val payoutsDeferred = async { runCatching { platformV1Repository.getDeliveryPayouts() }.getOrDefault(emptyList()) }
+                    val ledgerDeferred = async { runCatching { platformV1Repository.getDeliveryFinanceLedger() }.getOrDefault(emptyList()) }
+                    val citiesDeferred = async { runCatching { platformV1Repository.getActiveCities() }.getOrDefault(emptyList()) }
+
+                    profile = profileDeferred.await()
+                    offers = offersDeferred.await()
+                    active = activeDeferred.await()
+                    history = historyDeferred.await()
+                    earnings = earningsDeferred.await()
+                    payouts = payoutsDeferred.await()
+                    ledger = ledgerDeferred.await()
+                    cities = citiesDeferred.await()
+                }
 
                 val vehicleText = listOfNotNull(
                     profile.vehicleType?.takeIf { it.isNotBlank() },
