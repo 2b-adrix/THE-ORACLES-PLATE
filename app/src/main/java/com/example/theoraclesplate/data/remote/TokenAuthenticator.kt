@@ -86,11 +86,13 @@ class TokenAuthenticator @VisibleForTesting internal constructor(
                         return null
                     }
                     tokenManager.saveToken(newAccess)
-                    if (auth.refreshToken.isNotBlank()) {
-                        tokenManager.saveRefreshToken(auth.refreshToken)
+                    val newRefresh = auth.safeRefreshToken()
+                    if (newRefresh.isNotBlank()) {
+                        tokenManager.saveRefreshToken(newRefresh)
                     }
-                    if (auth.roles.isNotEmpty()) {
-                        tokenManager.saveRoles(auth.roles)
+                    val refreshedRoles = auth.safeRoles()
+                    if (refreshedRoles.isNotEmpty()) {
+                        tokenManager.saveRoles(refreshedRoles)
                     }
                     response.request.newBuilder()
                         .header("Authorization", "Bearer $newAccess")

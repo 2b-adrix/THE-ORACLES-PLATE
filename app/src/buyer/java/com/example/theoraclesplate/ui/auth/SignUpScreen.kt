@@ -50,20 +50,32 @@ fun SignUpScreen(navController: NavController, viewModel: LoginViewModel = hiltV
     val state = viewModel.state.value
     val context = LocalContext.current
 
-    LaunchedEffect(key1 = true) {
-        viewModel.eventFlow.collectLatest { event ->
+    LaunchedEffect(viewModel) {
+        viewModel.eventFlow.collect { event ->
             when (event) {
                 is LoginViewModel.UiEvent.ShowSnackbar -> {
                     Toast.makeText(context, event.message, Toast.LENGTH_SHORT).show()
                 }
+                is LoginViewModel.UiEvent.PendingApproval -> {
+                    Toast.makeText(context, event.message, Toast.LENGTH_LONG).show()
+                    if (!navController.popBackStack("login_screen", inclusive = false)) {
+                        navController.navigate("login_screen") {
+                            popUpTo("signup") { inclusive = true }
+                            launchSingleTop = true
+                        }
+                    }
+                }
                 is LoginViewModel.UiEvent.SignupSuccess -> {
-                    navController.navigate("login_screen") {
-                        popUpTo("signup") { inclusive = true }
+                    Toast.makeText(context, "Account created! Welcome to The Oracle's Plate", Toast.LENGTH_SHORT).show()
+                    navController.navigate("home") {
+                        popUpTo(0) { inclusive = true }
+                        launchSingleTop = true
                     }
                 }
                 is LoginViewModel.UiEvent.LoginSuccess -> {
                     navController.navigate("home") {
-                        popUpTo("signup") { inclusive = true }
+                        popUpTo(0) { inclusive = true }
+                        launchSingleTop = true
                     }
                 }
             }
@@ -76,7 +88,11 @@ fun SignUpScreen(navController: NavController, viewModel: LoginViewModel = hiltV
         onSignInWithGoogle = {
             Toast.makeText(context, "Google Sign-In is not configured for this build", Toast.LENGTH_SHORT).show()
         },
-        onNavigateToLogin = { navController.navigate("login_screen") }
+        onNavigateToLogin = {
+            if (!navController.popBackStack("login_screen", inclusive = false)) {
+                navController.navigate("login_screen") { launchSingleTop = true }
+            }
+        }
     )
 }
 
@@ -90,6 +106,7 @@ fun SignUpScreenContent(
 ) {
     var passwordVisible by remember { mutableStateOf(false) }
     val isPasswordValid = state.password.length >= 6
+    val canSubmit = state.name.isNotBlank() && state.email.isNotBlank() && isPasswordValid && !state.isLoading
 
     PremiumBackground {
         Column(
@@ -161,7 +178,7 @@ fun SignUpScreenContent(
                 AppButton(
                     text = "Sign Up",
                     onClick = { onEvent(LoginEvent.Signup) },
-                    enabled = isPasswordValid,
+                    enabled = canSubmit,
                     isLoading = state.isLoading,
                     style = ButtonStyle.Gradient,
                     modifier = Modifier.fillMaxWidth()

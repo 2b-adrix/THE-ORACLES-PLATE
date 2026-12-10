@@ -61,12 +61,13 @@ fun SellerLoginScreen(
     val context = LocalContext.current
     var showForgotDialog by remember { mutableStateOf(false) }
 
-    LaunchedEffect(key1 = true) {
-        viewModel.eventFlow.collectLatest { event ->
+    LaunchedEffect(viewModel) {
+        viewModel.eventFlow.collect { event ->
             when (event) {
                 is SellerAuthViewModel.UiEvent.AuthSuccess -> {
                     navController.navigate("seller_dashboard") {
-                        popUpTo("seller_login") { inclusive = true }
+                        popUpTo(0) { inclusive = true }
+                        launchSingleTop = true
                     }
                 }
 
@@ -80,7 +81,8 @@ fun SellerLoginScreen(
 
                 is SellerAuthViewModel.UiEvent.LogoutSuccess -> {
                     navController.navigate("seller_login") {
-                        popUpTo("seller_login") { inclusive = true }
+                        popUpTo(0) { inclusive = true }
+                        launchSingleTop = true
                     }
                 }
             }

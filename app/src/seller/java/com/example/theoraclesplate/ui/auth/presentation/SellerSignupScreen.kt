@@ -59,18 +59,22 @@ fun SellerSignupScreen(navController: NavController, viewModel: SellerAuthViewMo
     val state = viewModel.state.value
     val context = LocalContext.current
 
-    LaunchedEffect(key1 = true) {
-        viewModel.eventFlow.collectLatest { event ->
+    LaunchedEffect(viewModel) {
+        viewModel.eventFlow.collect { event ->
             when (event) {
                 is SellerAuthViewModel.UiEvent.AuthSuccess -> {
                     navController.navigate("seller_dashboard") {
-                        popUpTo("seller_login") { inclusive = true }
+                        popUpTo(0) { inclusive = true }
+                        launchSingleTop = true
                     }
                 }
                 is SellerAuthViewModel.UiEvent.PendingApproval -> {
                     Toast.makeText(context, event.message, Toast.LENGTH_LONG).show()
-                    navController.navigate("seller_login") {
-                        popUpTo("seller_signup") { inclusive = true }
+                    if (!navController.popBackStack("seller_login", inclusive = false)) {
+                        navController.navigate("seller_login") {
+                            popUpTo("seller_signup") { inclusive = true }
+                            launchSingleTop = true
+                        }
                     }
                 }
                 is SellerAuthViewModel.UiEvent.ShowSnackbar -> {
@@ -78,7 +82,8 @@ fun SellerSignupScreen(navController: NavController, viewModel: SellerAuthViewMo
                 }
                 is SellerAuthViewModel.UiEvent.LogoutSuccess -> {
                     navController.navigate("seller_login") {
-                        popUpTo("seller_login") { inclusive = true }
+                        popUpTo(0) { inclusive = true }
+                        launchSingleTop = true
                     }
                 }
             }
@@ -102,6 +107,7 @@ fun SellerSignupScreenContent(
 ) {
     var passwordVisible by remember { mutableStateOf(false) }
     val isPasswordValid = state.password.length >= 6
+    val canSubmit = state.name.isNotBlank() && state.email.isNotBlank() && isPasswordValid && !state.isLoading
 
     Box(modifier = Modifier.fillMaxSize()) {
         AnimatedCircleBackground(modifier = Modifier.fillMaxSize())
@@ -148,8 +154,8 @@ fun SellerSignupScreenContent(
                         value = state.password,
                         onValueChange = { onEvent(SellerAuthEvent.EnteredPassword(it)) },
                         label = { Text("Password") },
-                        isError = !isPasswordValid,
-                        supportingText = { if (!isPasswordValid) Text("Password must be at least 6 characters long") else null },
+                        isError = state.password.isNotEmpty() && !isPasswordValid,
+                        supportingText = { if (state.password.isNotEmpty() && !isPasswordValid) Text("Password must be at least 6 characters long") else null },
                         leadingIcon = { Icon(Icons.Default.Lock, contentDescription = "Password Icon") },
                         visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
                         trailingIcon = {
@@ -165,7 +171,7 @@ fun SellerSignupScreenContent(
 
                     Button(
                         onClick = { onEvent(SellerAuthEvent.Signup) },
-                        enabled = isPasswordValid,
+                        enabled = canSubmit,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(text = "Sign Up")

@@ -1,0 +1,37 @@
+THE ORACLE'S PLATE — Read-Only Live Render & DNS Probe Log (Redacted)
+Timestamp: 2026-12-09T21:27Z .. 2026-12-09T21:54Z UTC (2026-12-10 02:57..03:24 IST)
+Target Host: https://oracle-s-plate-backend.onrender.com
+
+=== DNS RESOLUTION ===
+- oracle-s-plate-backend.onrender.com -> CNAME gcp-us-west1-1.origin.onrender.com.cdn.cloudflare.net (216.24.57.16, 216.24.57.18)
+- oracles-plate-backend.onrender.com -> HTTP 404 Not Found (unused Render slug)
+- api.oraclesplate.com -> DNS name does not exist
+
+=== TLS CERTIFICATE (oracle-s-plate-backend.onrender.com) ===
+- Subject: CN=onrender.com
+- Issuer: CN=WE1, O=Google Trust Services, C=US
+- Validity: 2026-11-20 to 2027-02-18
+
+=== READ-ONLY HTTP PROBES (SESSION 1 — 2026-12-09T21:27Z UTC) ===
+- GET /actuator/health -> 200 OK (92,142 ms cold start; 680 ms warm) | {"groups":["liveness","readiness"],"status":"UP"}
+- GET /api/v1/cities/active -> 200 OK (1,332 ms) | 3 cities (city-chittorgarh, city-gangrar, city-udaipur), createdAt=2026-12-09T21:27:20.194935Z
+- GET /api/v1/restaurants -> 200 OK (772 ms) | []
+- GET /api/menu -> 200 OK (602 ms) | []
+- GET /legal/privacy-policy -> 401 Unauthorized | {"status":401,"error":"UNAUTHORIZED","message":"Authentication required","path":"/legal/privacy-policy"}
+- GET / -> 401 Unauthorized
+- GET /actuator/info -> 401 Unauthorized
+- OPTIONS /api/v1/cities/active (Origin: https://oraclesplate.com) -> 403 Forbidden
+
+=== READ-ONLY HTTP PROBES (SESSION 2 — 2026-12-09T21:51Z UTC, after ~15m spin-down) ===
+- GET /actuator/health -> ERR Timeout (>110,696 ms cold start)
+- GET /api/v1/cities/active -> 200 OK (90,830 ms) | 3 cities, createdAt=2026-12-09T21:51:40.812623Z (reset on reboot -> proves ephemeral H2 DB)
+- GET /api/v1/restaurants -> 200 OK (988 ms) | []
+- GET /api/menu -> 200 OK (399 ms) | []
+- GET /api/v1/payments/config -> 401 Unauthorized | {"status":401,"error":"UNAUTHORIZED","message":"Authentication required","path":"/api/v1/payments/config"}
+- GET /legal/privacy-policy -> 401 Unauthorized | {"status":401,"error":"UNAUTHORIZED","message":"Authentication required","path":"/legal/privacy-policy"}
+- GET /account-deletion -> 401 Unauthorized | {"status":401,"error":"UNAUTHORIZED","message":"Authentication required","path":"/account-deletion"}
+
+=== FORENSIC CONCLUSION ===
+1. Live Render URL is https://oracle-s-plate-backend.onrender.com (currently on Free plan with ~90-110s+ cold starts).
+2. Live Render is running origin/main (35e186e), NOT integration/production-readiness (1fc30d9).
+3. Ephemeral H2 fallback is active (city-chittorgarh createdAt updated from 21:27:20Z to 21:51:40Z across spin-down/reboot), confirming SPRING_DATASOURCE_URL is not connected to Supabase PostgreSQL on the live Render service.

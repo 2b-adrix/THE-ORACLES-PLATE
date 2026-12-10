@@ -7,9 +7,9 @@ import androidx.lifecycle.viewModelScope
 import com.example.theoraclesplate.data.repository.AuthRepositoryImpl
 import com.example.theoraclesplate.domain.use_case.AuthUseCases
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -21,8 +21,8 @@ class SellerAuthViewModel @Inject constructor(
     private val _state = mutableStateOf(SellerAuthState())
     val state: State<SellerAuthState> = _state
 
-    private val _eventFlow = MutableSharedFlow<UiEvent>()
-    val eventFlow = _eventFlow.asSharedFlow()
+    private val _eventChannel = Channel<UiEvent>(Channel.BUFFERED)
+    val eventFlow = _eventChannel.receiveAsFlow()
 
     fun onEvent(event: SellerAuthEvent) {
         when (event) {
@@ -36,20 +36,30 @@ class SellerAuthViewModel @Inject constructor(
                 _state.value = state.value.copy(name = event.value)
             }
             is SellerAuthEvent.Login -> {
+                if (state.value.isLoading) return
                 viewModelScope.launch {
+                    if (state.value.email.isBlank() || state.value.password.isBlank()) {
+                        _eventChannel.send(UiEvent.ShowSnackbar("Please enter email and password"))
+                        return@launch
+                    }
                     _state.value = state.value.copy(isLoading = true)
                     try {
                         authUseCases.loginUser(state.value.email, state.value.password)
-                        _eventFlow.emit(UiEvent.AuthSuccess)
+                        _eventChannel.send(UiEvent.AuthSuccess)
                     } catch (e: Exception) {
-                        _eventFlow.emit(UiEvent.ShowSnackbar(e.message ?: "Login failed"))
+                        _eventChannel.send(UiEvent.ShowSnackbar(e.message ?: "Login failed"))
                     } finally {
                         _state.value = state.value.copy(isLoading = false)
                     }
                 }
             }
             is SellerAuthEvent.Signup -> {
+                if (state.value.isLoading) return
                 viewModelScope.launch {
+                    if (state.value.name.isBlank() || state.value.email.isBlank() || state.value.password.length < 6) {
+                        _eventChannel.send(UiEvent.ShowSnackbar("Enter full name, email, and a password of at least 6 characters"))
+                        return@launch
+                    }
                     _state.value = state.value.copy(isLoading = true)
                     try {
                         val result = authUseCases.signupUser(
@@ -60,32 +70,33 @@ class SellerAuthViewModel @Inject constructor(
                         ).first()
                         result.onSuccess { value ->
                             if (value == AuthRepositoryImpl.PENDING_APPROVAL_RESULT) {
-                                _eventFlow.emit(UiEvent.PendingApproval("Registration submitted! Your seller account is pending admin approval."))
+                                _eventChannel.send(UiEvent.PendingApproval("Registration submitted! Your seller account is pending admin approval."))
                             } else {
-                                _eventFlow.emit(UiEvent.AuthSuccess)
+                                _eventChannel.send(UiEvent.AuthSuccess)
                             }
                         }.onFailure { err ->
-                            _eventFlow.emit(UiEvent.ShowSnackbar(err.message ?: "Signup failed"))
+                            _eventChannel.send(UiEvent.ShowSnackbar(err.message ?: "Signup failed"))
                         }
                     } catch (e: Exception) {
-                        _eventFlow.emit(UiEvent.ShowSnackbar(e.message ?: "Unknown error"))
+                        _eventChannel.send(UiEvent.ShowSnackbar(e.message ?: "Unknown error"))
                     } finally {
                         _state.value = state.value.copy(isLoading = false)
                     }
                 }
             }
             is SellerAuthEvent.LoginWithGoogle -> {
+                if (state.value.isLoading) return
                 viewModelScope.launch {
                     _state.value = state.value.copy(isLoading = true)
                     try {
                         val result = authUseCases.loginWithGoogle(event.idToken).first()
                         result.onSuccess {
-                            _eventFlow.emit(UiEvent.AuthSuccess)
+                            _eventChannel.send(UiEvent.AuthSuccess)
                         }.onFailure { err ->
-                            _eventFlow.emit(UiEvent.ShowSnackbar(err.message ?: "Google Sign-In failed"))
+                            _eventChannel.send(UiEvent.ShowSnackbar(err.message ?: "Google Sign-In failed"))
                         }
                     } catch (e: Exception) {
-                        _eventFlow.emit(UiEvent.ShowSnackbar(e.message ?: "Unknown error"))
+                        _eventChannel.send(UiEvent.ShowSnackbar(e.message ?: "Unknown error"))
                     } finally {
                         _state.value = state.value.copy(isLoading = false)
                     }
@@ -94,7 +105,7 @@ class SellerAuthViewModel @Inject constructor(
             is SellerAuthEvent.Logout -> {
                 viewModelScope.launch {
                     authUseCases.logoutUser()
-                    _eventFlow.emit(UiEvent.LogoutSuccess)
+                    _eventChannel.send(UiEvent.LogoutSuccess)
                 }
             }
         }

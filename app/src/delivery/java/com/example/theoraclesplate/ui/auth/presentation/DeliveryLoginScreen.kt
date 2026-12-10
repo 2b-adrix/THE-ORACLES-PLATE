@@ -60,12 +60,13 @@ fun DeliveryLoginScreen(
     val context = LocalContext.current
     var showForgotDialog by remember { mutableStateOf(false) }
 
-    LaunchedEffect(key1 = true) {
-        viewModel.eventFlow.collectLatest { event ->
+    LaunchedEffect(viewModel) {
+        viewModel.eventFlow.collect { event ->
             when (event) {
                 is DeliveryAuthViewModel.UiEvent.AuthSuccess -> {
                     navController.navigate("delivery_dashboard") {
-                        popUpTo("delivery_login") { inclusive = true }
+                        popUpTo(0) { inclusive = true }
+                        launchSingleTop = true
                     }
                 }
 
@@ -79,7 +80,8 @@ fun DeliveryLoginScreen(
 
                 is DeliveryAuthViewModel.UiEvent.LogoutSuccess -> {
                     navController.navigate("delivery_login") {
-                        popUpTo("delivery_login") { inclusive = true }
+                        popUpTo(0) { inclusive = true }
+                        launchSingleTop = true
                     }
                 }
             }

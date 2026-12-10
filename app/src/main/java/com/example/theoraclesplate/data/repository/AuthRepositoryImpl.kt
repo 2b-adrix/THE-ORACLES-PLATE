@@ -4,12 +4,17 @@ import com.example.theoraclesplate.BuildConfig
 import com.example.theoraclesplate.data.local.TokenManager
 import com.example.theoraclesplate.data.remote.OracleApiService
 import com.example.theoraclesplate.domain.repository.AuthRepository
+import com.example.theoraclesplate.model.ApiErrorResponse
+import com.example.theoraclesplate.model.AuthResponse
 import com.example.theoraclesplate.model.User
 import com.example.theoraclesplate.notifications.PushNotificationManager
+import com.google.gson.Gson
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.withContext
+import retrofit2.HttpException
 import javax.inject.Inject
 
 class AuthRepositoryImpl @Inject constructor(
@@ -22,35 +27,26 @@ class AuthRepositoryImpl @Inject constructor(
         const val PENDING_APPROVAL_RESULT = "PENDING_APPROVAL"
     }
 
+    private val gson = Gson()
+
     override fun getCurrentUser(): String? {
         return tokenManager.getUserId()
     }
 
     override suspend fun login(email: String, pass: String): Any = withContext(Dispatchers.IO) {
-        val response = api.loginV1(
-            mapOf(
-                "email" to email.trim(),
-                "password" to pass,
-                "role" to BuildConfig.FLAVOR
+        try {
+            val response = api.loginV1(
+                mapOf(
+                    "email" to email.trim(),
+                    "password" to pass,
+                    "role" to BuildConfig.FLAVOR
+                )
             )
-        )
-        val accessToken = response.effectiveAccessToken()
-        if (accessToken.isBlank()) {
-            throw IllegalStateException("Missing access token in login response")
+            val uid = persistSession(response)
+            return@withContext uid
+        } catch (e: Exception) {
+            throw IllegalStateException(extractErrorMessage(e, "Login failed"), e)
         }
-        tokenManager.saveToken(accessToken)
-        if (response.refreshToken.isNotBlank()) {
-            tokenManager.saveRefreshToken(response.refreshToken)
-        }
-        tokenManager.saveUserId(response.uid)
-        tokenManager.saveUserRole(response.role)
-        val rolesToSave = response.roles.ifEmpty { listOf(response.role) }
-        tokenManager.saveRoles(rolesToSave)
-        tokenManager.saveUserName(response.name)
-        tokenManager.saveUserEmail(response.email)
-        tokenManager.saveProfileImage(response.profileImage)
-        pushNotificationManager.syncCurrentTokenIfLoggedIn()
-        return@withContext response.uid
     }
 
     override suspend fun signup(email: String, pass: String, name: String, role: String): Flow<Result<Any>> = flow {
@@ -64,28 +60,17 @@ class AuthRepositoryImpl @Inject constructor(
                 )
             )
             val accessToken = response.effectiveAccessToken()
-            val isPending = response.status.equals("pending", ignoreCase = true) || accessToken.isBlank()
+            val isPending = response.safeStatus().equals("pending", ignoreCase = true) || accessToken.isBlank()
             if (isPending) {
                 emit(Result.success(PENDING_APPROVAL_RESULT))
             } else {
-                tokenManager.saveToken(accessToken)
-                if (response.refreshToken.isNotBlank()) {
-                    tokenManager.saveRefreshToken(response.refreshToken)
-                }
-                tokenManager.saveUserId(response.uid)
-                tokenManager.saveUserRole(response.role)
-                val rolesToSave = response.roles.ifEmpty { listOf(response.role) }
-                tokenManager.saveRoles(rolesToSave)
-                tokenManager.saveUserName(response.name)
-                tokenManager.saveUserEmail(response.email)
-                tokenManager.saveProfileImage(response.profileImage)
-                pushNotificationManager.syncCurrentTokenIfLoggedIn()
-                emit(Result.success(response.uid))
+                val uid = persistSession(response)
+                emit(Result.success(uid))
             }
         } catch (e: Exception) {
-            emit(Result.failure(e))
+            emit(Result.failure(IllegalStateException(extractErrorMessage(e, "Signup failed"), e)))
         }
-    }
+    }.flowOn(Dispatchers.IO)
 
     override suspend fun logout() {
         try {
@@ -101,36 +86,18 @@ class AuthRepositoryImpl @Inject constructor(
 
     override suspend fun loginWithGoogle(idToken: String): Flow<Result<Any>> = flow {
         try {
-            val response = withContext(Dispatchers.IO) {
-                api.loginWithGoogleV1(
-                    mapOf(
-                        "idToken" to idToken,
-                        "role" to BuildConfig.FLAVOR
-                    )
+            val response = api.loginWithGoogleV1(
+                mapOf(
+                    "idToken" to idToken,
+                    "role" to BuildConfig.FLAVOR
                 )
-            }
-            val accessToken = response.effectiveAccessToken()
-            if (accessToken.isBlank()) {
-                emit(Result.failure(IllegalStateException("Missing access token in Google login response")))
-                return@flow
-            }
-            tokenManager.saveToken(accessToken)
-            if (response.refreshToken.isNotBlank()) {
-                tokenManager.saveRefreshToken(response.refreshToken)
-            }
-            tokenManager.saveUserId(response.uid)
-            tokenManager.saveUserRole(response.role)
-            val rolesToSave = response.roles.ifEmpty { listOf(response.role) }
-            tokenManager.saveRoles(rolesToSave)
-            tokenManager.saveUserName(response.name)
-            tokenManager.saveUserEmail(response.email)
-            tokenManager.saveProfileImage(response.profileImage)
-            pushNotificationManager.syncCurrentTokenIfLoggedIn()
-            emit(Result.success(response.uid))
+            )
+            val uid = persistSession(response)
+            emit(Result.success(uid))
         } catch (e: Exception) {
-            emit(Result.failure(e))
+            emit(Result.failure(IllegalStateException(extractErrorMessage(e, "Google Sign-In failed"), e)))
         }
-    }
+    }.flowOn(Dispatchers.IO)
 
     override suspend fun createUser(user: User, userId: String): Void? {
         return null
@@ -138,5 +105,43 @@ class AuthRepositoryImpl @Inject constructor(
 
     override suspend fun getUserRole(userId: String): String? {
         return tokenManager.getUserRole()
+    }
+
+    private fun persistSession(response: AuthResponse): String {
+        val accessToken = response.effectiveAccessToken()
+        if (accessToken.isBlank()) {
+            throw IllegalStateException("Missing access token in authentication response")
+        }
+        tokenManager.saveToken(accessToken)
+        val refreshToken = response.safeRefreshToken()
+        if (refreshToken.isNotBlank()) {
+            tokenManager.saveRefreshToken(refreshToken)
+        }
+        val uid = response.safeUid()
+        val role = response.safeRole()
+        val rolesToSave = response.safeRoles().ifEmpty { listOf(role) }
+        tokenManager.saveUserId(uid)
+        tokenManager.saveUserRole(role)
+        tokenManager.saveRoles(rolesToSave)
+        tokenManager.saveUserName(response.safeName())
+        tokenManager.saveUserEmail(response.safeEmail())
+        tokenManager.saveProfileImage(response.safeProfileImage())
+        pushNotificationManager.syncCurrentTokenIfLoggedIn()
+        return uid
+    }
+
+    private fun extractErrorMessage(throwable: Throwable, fallback: String): String {
+        if (throwable is HttpException) {
+            val raw = runCatching { throwable.response()?.errorBody()?.string() }.getOrNull()
+            if (!raw.isNullOrBlank()) {
+                val parsed = runCatching { gson.fromJson(raw, ApiErrorResponse::class.java) }.getOrNull()
+                val msg = parsed?.message
+                if (!msg.isNullOrBlank()) {
+                    return msg
+                }
+            }
+            return "$fallback (HTTP ${throwable.code()})"
+        }
+        return throwable.message?.takeIf { it.isNotBlank() } ?: fallback
     }
 }

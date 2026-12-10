@@ -52,11 +52,14 @@ fun LoginScreen(
     val context = LocalContext.current
     var showForgotDialog by remember { mutableStateOf(false) }
 
-    LaunchedEffect(key1 = true) {
-        viewModel.eventFlow.collectLatest { event ->
+    LaunchedEffect(viewModel) {
+        viewModel.eventFlow.collect { event ->
             when (event) {
                 is LoginViewModel.UiEvent.ShowSnackbar -> {
                     Toast.makeText(context, event.message, Toast.LENGTH_SHORT).show()
+                }
+                is LoginViewModel.UiEvent.PendingApproval -> {
+                    Toast.makeText(context, event.message, Toast.LENGTH_LONG).show()
                 }
                 is LoginViewModel.UiEvent.LoginSuccess -> {
                     val destination = when (event.role) {
@@ -66,11 +69,15 @@ fun LoginScreen(
                         else -> "home"
                     }
                     navController.navigate(destination) {
-                        popUpTo("login_screen") { inclusive = true }
+                        popUpTo(0) { inclusive = true }
+                        launchSingleTop = true
                     }
                 }
                 is LoginViewModel.UiEvent.SignupSuccess -> {
-                    Toast.makeText(context, "Signup successful!", Toast.LENGTH_SHORT).show()
+                    navController.navigate("home") {
+                        popUpTo(0) { inclusive = true }
+                        launchSingleTop = true
+                    }
                 }
             }
         }
